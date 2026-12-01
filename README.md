@@ -42,6 +42,13 @@ Upload (planilha de itens, planilhas DFe, planilha padrão ou XMLs de NF-e/NFC-e
   - **Uma simulação de versão antiga da referência**, que aplicava o redutor do mix também ao crédito de fornecedores do Simples. As versões mais novas não aplicam.
 - O sistema é ferramenta de **projeção para planejamento**. Laudo, resultado, planilha e consulta trazem o aviso de limitações e responsabilidade: a regulamentação ainda está em curso, as alíquotas de 2027–2033 são de referência, a classificação deve ser confirmada item a item e o parecer é do profissional responsável.
 
+## ICMS pelas planilhas
+- **Vendas na UF:** alíquota efetiva que os fornecedores do regime normal da mesma UF praticam para o NCM (com redução de base). ST e isenção também são reconhecidas pelas compras do NCM. Sem compra do NCM, usa a alíquota padrão da UF (`P.aliquotaInternaIcms`, tabela mantida à mão).
+- **Vendas para outra UF:** destinatário com CNPJ paga a interestadual (12%; 7% do Sul/Sudeste, exceto ES, para N/NE/CO e ES; 4% para importados de origem 1, 2, 3 e 8 — Res. Senado 22/1989 e 13/2012). Destinatário com CPF: alíquota interna do destino (interestadual + DIFAL, EC 87/2015).
+- **Crédito:** ICMS destacado nas compras sem ST, mais o crédito do Simples (CSOSN 101).
+- **Antecipação (só nos regimes do Simples):** compras de outra UF para revenda, sem ST: base × (alíquota interna − interestadual). Vira custo no Simples (LC 123, art. 13, § 1º, XIII, "g"). Cada UF tem regras próprias de cobrança e dispensa — confira e zere o campo se não houver.
+- Limites: não conhece benefícios estaduais (crédito presumido, TTD), contribuinte com CNPJ sem inscrição estadual nem FCP.
+
 ## Estrutura
 | Arquivo | Conteúdo |
 |---|---|

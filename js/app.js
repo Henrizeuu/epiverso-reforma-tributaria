@@ -56,7 +56,8 @@
     segmento: 'O segmento aplica a composição típica da receita (categorias com redução da LC 214), a folha, a margem e o ICMS médios do setor. Tudo pode ser ajustado.',
     composicao: 'Como a receita se divide entre produtos/serviços com alíquota cheia, reduzida (30%, 40%, 50%, 60%, 70%, 80%) ou zero. A redução média ponderada é aplicada ao IBS/CBS por fora do DAS. Com planilha de itens, o sistema classifica cada NCM (tabela oficial de cClassTrib da LC 214 e cClassTrib das notas de compra) — e você pode editar NCM a NCM.',
     folha: 'Folha de pagamento (salários + pró-labore) sobre o faturamento: base da CPP no Presumido/Real e do Fator R no Simples. Informe em % ou em R$/mês.',
-    icms: 'Carga efetiva de ICMS sobre a receita de mercadorias, já considerando substituição tributária e benefícios. Usada no regime normal (Presumido/Real) e para limitar a parcela de ICMS do DAS. Pode ser a média do segmento, apurada por débito × crédito das planilhas ou informada.',
+    icms: 'Carga efetiva de ICMS sobre a receita de mercadorias, já considerando substituição tributária e benefícios. Usada no regime normal (Presumido/Real) e para limitar a parcela de ICMS do DAS. Pode ser a média do segmento, apurada por débito × crédito das planilhas ou informada. Na apuração pelas planilhas: vendas na UF usam a alíquota efetiva que os fornecedores do regime normal da mesma UF praticam para o NCM (ST e isenção também vêm das compras); vendas para outra UF usam 12%, 7% (do Sul/Sudeste, exceto ES, para N/NE/CO e ES) ou 4% para importados (Res. Senado 22/1989 e 13/2012) quando o destinatário tem CNPJ, e a alíquota interna do destino (interestadual + DIFAL, EC 87/2015) quando é CPF. O crédito é o ICMS destacado nas compras sem ST, inclusive o crédito do Simples (CSOSN 101).',
+    antecipacao: 'Antecipação de ICMS nas compras de outras UFs para revenda, sem substituição tributária: diferença entre a alíquota interna (pelo NCM, ou a padrão da UF) e a interestadual da nota — 4% nos importados, 7% ou 12%. No Simples é custo, porque o optante não aproveita crédito (LC 123, art. 13, § 1º, XIII, "g", e art. 23). No Presumido/Real vira crédito na apuração, por isso só entra nos regimes do Simples. Cada estado define quem paga e em quais produtos — confira a legislação da UF e zere o campo se não houver cobrança.',
     segregar: 'Segregação de ICMS-ST/monofásico/benefício no PGDAS: a parcela de ICMS do DAS fica limitada ao ICMS efetivo informado (ex.: farmácia com medicamentos em ST).',
     icmsReceita: 'Regime de ICMS sobre a receita (ex.: RDA de bares e restaurantes, regimes de carga fixa): o ICMS do regime normal é a carga × receita, sem descontar as compras.',
     iss: 'Alíquota de ISS do município sobre a receita de serviços. Vazio = 5%, o teto legal da LC 116/2003. Dentro do DAS o ISS efetivo é limitado a 5%.',
@@ -183,7 +184,7 @@
       comprasPct: F.comprasPct, outrasDespesasPct: F.outrasDespesasPct, fornecedorNormalPct: F.fornecedorNormalPct,
       vendasPjNormalPct: F.vendasPjNormalPct, vendasPjSimplesPct: F.vendasPjSimplesPct,
       folhaPct: F.folhaPct, cppPct: F.cppPct, icmsEfetivoPct: F.icmsEfetivoPct,
-      icmsSobreReceita: F.icmsSobreReceita, segregarIcmsSt: F.segregarIcmsSt, issEfetivoPct: F.issEfetivoPct, ipiPct: F.ipiPct,
+      antecipacaoIcmsPct: F.antecipacaoIcmsPct || 0, icmsSobreReceita: F.icmsSobreReceita, segregarIcmsSt: F.segregarIcmsSt, issEfetivoPct: F.issEfetivoPct, ipiPct: F.ipiPct,
       receitaIs: F.receitaIs, aliquotaIsPct: F.aliquotaIsPct, impeditivoSimples: F.impeditivoSimples, industriaZfm: F.industriaZfm,
       honorarios: F.honorarios, cargaHojeInformada: F.cargaHojeInformada, pisCofinsEfetivoPct: F.pisCofinsEfetivoPct,
       metodoCredito: F.metodoCredito, reducaoComprasPct: F.reducaoComprasPct, aliquotas: F.aliquotas, premissas: pp
@@ -375,6 +376,7 @@
     </div></div></div>
     <div class="card"><div class="cab"><h2>Premissas avançadas</h2><span class="muted pequeno">Opcional — todas as premissas são editáveis.</span></div><div class="corpo"><div class="grid g3">
       ${campoPct('icmsEfetivoPct', 'ICMS efetivo sobre a receita de mercadorias (%)', { dica: 'icms', base: 'fat', max: 25, nota: `<span class="badge-src">${F.icmsOrigem === 'apurado' ? 'apurado débito × crédito' : F.icmsOrigem === 'informado' ? 'informado' : 'média do segmento ' + fmtP((arqSeg.icms || 0) * 100, 1)}</span>${imp && imp.sugestao ? ` <a href="#" onclick="RT.usarIcmsApurado();return false">usar apurado das planilhas (${fmtP(imp.sugestao.icmsApuradoPct, 2)})</a>` : ''}` })}
+      ${campoPct('antecipacaoIcmsPct', 'Antecipação de ICMS — compras de outras UFs (% da receita, só Simples)', { dica: 'antecipacao', base: 'fat', max: 10, nota: imp && imp.sugestao && imp.sugestao.antecipacaoIcmsPct !== undefined ? `<span class="badge-src">das planilhas: ${fmtP(imp.sugestao.antecipacaoIcmsPct, 2)}${imp.acc && imp.acc.icms && imp.acc.icms.antecipacao ? ' · importados (4%): ' + fmtP((imp.acc.icms.antecipacaoImport || 0) / imp.acc.icms.antecipacao * 100, 0) + ' do valor' : ''}</span>` : '' })}
       ${campoPct('issEfetivoPct', 'ISS sobre a receita de serviços (%)', { dica: 'iss', max: 5, placeholder: '5 (teto)', vazio: 'vazio = 5%, o teto da LC 116/2003' })}
       ${campoPct('ipiPct', 'IPI sobre a produção (%)', { dica: 'ipi', max: 30 })}
       ${campoPct('devolucoesPct', 'Devoluções de venda (% da receita)', { dica: 'devol', base: 'fat', max: 30 })}
@@ -627,6 +629,7 @@
       <h3>Composição por NCM (${comp.length} NCMs vendidos)</h3>
       <div class="legenda">${Object.entries(buckets).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span style="--c:${k === '100' ? '#16a34a' : k === '0' ? '#ef4444' : k === 'segmento' ? '#e4e4e7' : '#0a0a0a'}">${k === 'segmento' ? 'pela composição do segmento' : k === '100' ? 'alíquota zero' : k === '0' ? 'alíquota cheia' : 'redução ' + k + '%'}: ${fmtP(v, 2)}</span>`).join('')}</div>
       <p class="pequeno muted">Redução média da receita: <b>${fmtP(comp.reduce((s, l) => s + l.pctReceita * (l.reducaoPct ?? 0), 0) / 100, 3)}</b> · Redução média das compras (por NCM): ${res.composicao.reducaoComprasPct === null ? '—' : fmtP(res.composicao.reducaoComprasPct, 2)} · ICMS débito × crédito (regime normal, estimado): ${fmtP(sg.icmsApuradoPct, 2)} da receita.</p>
+      ${res.acc.icms && res.acc.icms.ufEmpresa ? (() => { const I = res.acc.icms, v = res.totais.vendas || 1, q = x => fmtP(x / v * 100, 2); return `<p class="pequeno muted">ICMS por item (UF ${h(I.ufEmpresa)}): débito pela alíquota que os fornecedores praticam no NCM ${q(I.debitoPerfil)} · pela alíquota padrão da UF ${q(I.debitoModal)} · destacado nas notas ${q(I.debitoNota)} · outra UF para contribuinte ${q(I.debitoInterContrib)} e não contribuinte ${q(I.debitoInterNaoContrib)} · crédito das compras ${q(I.creditoCompras)} · vendas com ST ${q(I.vendasST)} (${q(I.stInferido)} reconhecidas pelas compras do NCM). ${I.ncmPerfil} NCMs com perfil pelas compras. Antecipação nas compras de outras UFs: ${q(I.antecipacao)} da receita.</p>`; })() : ''}
       <details><summary class="pequeno">Ver NCMs (edite a redução de cada um na seção "Composição da receita" depois de aplicar)</summary><div class="scroll"><table><tr><th>NCM</th><th>Descrição</th><th class="n">Receita</th><th class="n">%</th><th class="n">Redução</th><th>Fonte</th></tr>${comp.slice(0, 400).map(l => `<tr><td>${h(l.ncm)}</td><td>${h(l.descricao)}</td><td class="n">${fmtR(l.receita)}</td><td class="n">${fmtP(l.pctReceita, 3)}</td><td class="n">${l.reducaoPct === null ? 'segmento' : fmtP(l.reducaoPct, 0)}</td><td><span class="badge-src" title="${h(l.rotulo)}">${h(l.fonte)}</span></td></tr>`).join('')}</table></div></details>`;
   }
   function papelArquivo(res, i) {
@@ -858,6 +861,7 @@
     F.devolucoesPct = sg.devolucoesPct; F.exportacaoPct = sg.exportacaoPct;
     F.comprasPct = sg.comprasPct; F.outrasDespesasPct = sg.outrasDespesasPct; F.fornecedorNormalPct = sg.fornecedorNormalPct;
     F.vendasPjNormalPct = sg.vendasPjNormalPct; F.vendasPjSimplesPct = sg.vendasPjSimplesPct;
+    if (sg.antecipacaoIcmsPct !== undefined) F.antecipacaoIcmsPct = Math.round(sg.antecipacaoIcmsPct * 1000) / 1000;
     const temItens = res.arquivos.some(a => a.tipo === 'itens');
     if (temItens) aplicarComposicaoNcm();
     montarAtividades(res, !silencioso || !res._ativLida); res._ativLida = true;

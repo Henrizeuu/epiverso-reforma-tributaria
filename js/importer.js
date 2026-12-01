@@ -74,7 +74,7 @@
     return null;
   }
 
-  const COLS_ITENS = ['Produto', 'ExTipi', 'DataEmissaoNfe', 'ChaveAcesso', 'IdItem', 'Item', 'TipoOperacaoDocumento', 'SituacaoDocumento', 'PeriodoDeReferencia', 'SnSnaEmitente', 'CnpjEmitente', 'CnpjOuCpfDoEmitente', 'CnpjOuCpfDoDestinatario', 'CnpjDoDestinatario', 'CpfDoDestinatario', 'NcmProduto', 'DescricaoProduto', 'CfopProduto', 'ValorTotalProduto', 'ValorDesconto', 'ValorFrete', 'ValorSeguro', 'ValorOutrasDespesas', 'ValorICMS', 'PercentualIcmsAliq', 'IcmsTributacao', 'CClassTribIbscbs', 'PercentualRedAliqCClassTribCbs', 'PercentualRedAliqCClassTribIbsUf', 'ValorIcmsst', 'UfEmitente', 'UfDestinatario', 'CstIbscbs', 'ValorIpi'];
+  const COLS_ITENS = ['Produto', 'ExTipi', 'DataEmissaoNfe', 'ChaveAcesso', 'IdItem', 'Item', 'TipoOperacaoDocumento', 'SituacaoDocumento', 'PeriodoDeReferencia', 'SnSnaEmitente', 'CnpjEmitente', 'CnpjOuCpfDoEmitente', 'CnpjOuCpfDoDestinatario', 'CnpjDoDestinatario', 'CpfDoDestinatario', 'NcmProduto', 'DescricaoProduto', 'CfopProduto', 'ValorTotalProduto', 'ValorDesconto', 'ValorFrete', 'ValorSeguro', 'ValorOutrasDespesas', 'ValorICMS', 'PercentualIcmsAliq', 'IcmsTributacao', 'CClassTribIbscbs', 'PercentualRedAliqCClassTribCbs', 'PercentualRedAliqCClassTribIbsUf', 'ValorIcmsst', 'UfEmitente', 'UfDestinatario', 'CstIbscbs', 'ValorIpi', 'OrigemMercadoria', 'PercentualReducaoBc', 'PercentualAliqIcmsEfetiva', 'ValorIcmssnCredito'];
   // Planilha padrão do sistema (aceita dados de qualquer estado: basta preencher estas colunas)
   const PADRAO = { chave: 'Chave de acesso', data: 'Data de emissão', tipo: 'Tipo (E/S)', situacao: 'Situação', modelo: 'Modelo (55/65)', emit: 'CNPJ emitente', snEmit: 'Emitente no Simples (S/N)', dest: 'CNPJ/CPF destinatário', cfop: 'CFOP', codigo: 'Código do produto', descricao: 'Descrição', ncm: 'NCM', ex: 'EX TIPI', valor: 'Valor total do item', desconto: 'Desconto', icms: 'ICMS destacado', cst: 'CST IBS/CBS', cclass: 'cClassTrib' };
   const PADRAO_COLS = ['chave', 'data', 'tipo', 'situacao', 'modelo', 'emit', 'snEmit', 'dest', 'cfop', 'codigo', 'descricao', 'ncm', 'ex', 'valor', 'desconto', 'icms', 'cst', 'cclass'];
@@ -88,12 +88,48 @@
   }
   const COLS_NOTAS = ['PeriodoDeReferencia', 'ModeloDocumento', 'TipoDocumento', 'TipoDeOperacaoEntradaOuSaida', 'Situacao', 'ChaveAcesso', 'CnpjOuCpfDoEmitente', 'CnpjDoEmitente', 'NomeEmitente', 'UfEmitente', 'CnpjOuCpfDoDestinatario', 'CnpjDoDestinatario', 'CpfDoDestinatario', 'NomeDestinatario', 'UfDestinatario', 'ValorTotalNota', 'ValorProdServ', 'ValorDesconto', 'ValorFrete', 'ValorSeguro', 'ValorDespesaAcessoria', 'ValorTotalICMSST', 'ValorIPI', 'ValorTotalICMS', 'ValorTotalFcpST', 'UltimoEventoDestinatario'];
 
+  // ---- ICMS: alíquotas interestaduais (Resolução do Senado 22/1989; importados 4%: Resolução do Senado 13/2012)
+  const SUL_SUDESTE = new Set(['SP', 'RJ', 'MG', 'PR', 'SC', 'RS']); // o ES fica fora: recebe 7% do Sul/Sudeste
+  const ORIGEM_IMPORTADA = new Set(['1', '2', '3', '8']); // 6 e 7 (sem similar nacional, lista Camex) não entram nos 4%
+  function aliqInterestadual(ufO, ufD, origem) {
+    if (ORIGEM_IMPORTADA.has(String(origem || '').slice(0, 1))) return 0.04;
+    if (SUL_SUDESTE.has(ufO) && !SUL_SUDESTE.has(ufD)) return 0.07;
+    return 0.12;
+  }
+  const aliqInternaUf = uf => (((G.RTParams || {}).aliquotaInternaIcms) || {})[uf] || null;
+  const CSOSN = new Set(['101', '102', '103', '201', '202', '203', '300', '400', '500', '900']);
+  function tribIcms(r) { let c = String(r.csosn || '').replace(/\D/g, ''); if (CSOSN.has(c)) return { sn: true, c }; if (c.length === 3) c = c.slice(1); return { sn: false, c }; }
+  // compra com ICMS-ST retido (ou cobrado anteriormente)
+  const stCompra = (t, r) => r.st > 0 || (t.sn ? /^(201|202|203|500)$/.test(t.c) : /^(10|30|60|70)$/.test(t.c)) || /^(5401|5403|5405|6401|6403|6404)$/.test(r.cfop);
+  // venda de mercadoria que já teve o ICMS retido por ST (substituído): sem débito próprio
+  const stVenda = (t, r) => (t.sn ? t.c === '500' : t.c === '60') || /^(5405|6405|5656|5667)$/.test(r.cfop);
+  const isentoIcms = t => t.sn ? /^(103|300|400)$/.test(t.c) : /^(40|41|50)$/.test(t.c);
+  // perfil do NCM pelas compras: ST, isento ou alíquota efetiva interna praticada pelos fornecedores do regime normal da mesma UF
+  function perfilIcms(itensRows, emp, ufEmp) {
+    const pf = {};
+    for (const r of itensRows) {
+      if (r.sit !== 'Autorizado' || r.dest !== emp || r.emit === emp || !r.ncm || r.tipo !== 'S') continue;
+      const t = tribIcms(r), w = Math.max(r.v, 0.01), p = pf[r.ncm] || (pf[r.ncm] = { st: 0, isento: 0, trib: 0, aliq: 0, peso: 0 });
+      p.peso += w;
+      if (stCompra(t, r)) p.st += w;
+      else if (isentoIcms(t)) p.isento += w;
+      else if (!t.sn && ufEmp && r.ufE === ufEmp && r.pIcms > 0) { const ef = r.pEfet > 0 ? r.pEfet : r.pIcms * (1 - (r.redBc || 0) / 100); p.trib += w; p.aliq += w * ef / 100; }
+    }
+    const out = {};
+    for (const [k, p] of Object.entries(pf)) {
+      if (p.st > 0.5 * p.peso) out[k] = { tipo: 'st' };
+      else if (p.isento > 0.5 * p.peso) out[k] = { tipo: 'isento' };
+      else if (p.trib > 0) out[k] = { tipo: 'trib', aliq: p.aliq / p.trib };
+    }
+    return out;
+  }
+
   function novoAcc() {
     const o = () => ({ total: 0, qtd: 0 });
     return {
       porClasse: {}, porCfop: {}, porMes: {}, porArquivo: {}, vendasNcm: {}, comprasNcm: {}, cclassCompras: {}, fornecedores: {}, clientes: {},
       canceladas: { qtd: 0, valor: 0, linhas: 0 }, naoRealizadas: { qtd: 0, valor: 0 }, ignoradas: { qtd: 0, valor: 0 },
-      icms: { vendasTributadas: 0, vendasST: 0, vendasOutras: 0, debitoAliq: 0, creditoCompras: 0, comprasST: 0 },
+      icms: { vendasTributadas: 0, vendasST: 0, vendasOutras: 0, debitoAliq: 0, creditoCompras: 0, comprasST: 0, debitoNota: 0, debitoPerfil: 0, debitoModal: 0, debitoInterContrib: 0, debitoInterNaoContrib: 0, stInferido: 0, vendasInter: 0, comprasInter: 0, antecipacao: 0, antecipacaoImport: 0, ufEmpresa: null, ncmPerfil: 0 },
       modelos: { nfce: o(), nfe: o() }, nomes: {}
     };
   }
@@ -132,7 +168,9 @@
                 sn: o.SnSnaEmitente, emit, dest, ncm: so(o.NcmProduto), desc: o.DescricaoProduto, cfop: so(o.CfopProduto),
                 v: num(o.ValorTotalProduto) - num(o.ValorDesconto) + num(o.ValorFrete) + num(o.ValorSeguro) + num(o.ValorOutrasDespesas),
                 icms: num(o.ValorICMS), pIcms: num(o.PercentualIcmsAliq), csosn: String(o.IcmsTributacao || ''), st: num(o.ValorIcmsst),
-                cclass: o.CClassTribIbscbs, pRed: o.PercentualRedAliqCClassTribCbs, mod: chave.slice(20, 22)
+                cclass: o.CClassTribIbscbs, pRed: o.PercentualRedAliqCClassTribCbs, mod: chave.slice(20, 22),
+                ufE: String(o.UfEmitente || '').trim().toUpperCase(), ufD: String(o.UfDestinatario || '').trim().toUpperCase(),
+                orig: String(o.OrigemMercadoria || '').trim().slice(0, 1), redBc: num(o.PercentualReducaoBc), pEfet: num(o.PercentualAliqIcmsEfetiva), snCred: num(o.ValorIcmssnCredito)
               };
               if (r.sit !== 'Autorizado') { info.canceladas++; }
               itensRows.push(r); if (chave) chavesItens.add(chave);
@@ -210,6 +248,11 @@
       x.valor += v; x.qtd++;
       return true;
     };
+    // ---- UF da empresa (pelas próprias notas) e perfil de ICMS por NCM (pelas compras)
+    const ufEmp = (() => { const c = {}; for (const r of itensRows) { if (r.emit === emp && r.ufE) c[r.ufE] = (c[r.ufE] || 0) + 1; if (r.dest === emp && r.ufD) c[r.ufD] = (c[r.ufD] || 0) + 0.5; } return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || opts.uf || null; })();
+    const perfil = perfilIcms(itensRows, emp, ufEmp);
+    acc.icms.ufEmpresa = ufEmp; acc.icms.ncmPerfil = Object.keys(perfil).length;
+    const aliqUf = aliqInternaUf(ufEmp) || opts.aliqInterna;
     // ---- itens
     for (const r of itensRows) {
       if (r.sit !== 'Autorizado') { acc.canceladas.linhas++; acc.canceladas.valor += r.v; continue; }
@@ -225,15 +268,40 @@
         const modo = r.mod === '65' ? 'nfce' : 'nfe'; acc.modelos[modo].total += r.v;
         if (r.dest && r.dest.length === 14 && raiz(r.dest) !== empRaiz) add(acc.clientes, r.dest, r.v);
         // ICMS para apuração débito × crédito (regime normal)
-        const cs = r.csosn.replace(/\D/g, '');
-        if (/^(500|60|10|30|70)$/.test(cs) || /^(5405|6405|5403|6403|5401|6401)$/.test(r.cfop)) acc.icms.vendasST += r.v;
-        else if (/^(300|400|40|41|50)$/.test(cs)) acc.icms.vendasOutras += r.v;
-        else { acc.icms.vendasTributadas += r.v; acc.icms.debitoAliq += r.v * (r.pIcms > 0 ? r.pIcms / 100 : opts.aliqInterna); }
+        const t = tribIcms(r), I = acc.icms;
+        const interna = !r.ufD || !ufEmp || r.ufD === ufEmp;
+        if (cl === 'venda_exp') I.vendasOutras += r.v; // exportação: imune
+        else if (cl === 'servico') { /* serviço: ISS */ }
+        else if (stVenda(t, r)) I.vendasST += r.v;
+        else if (isentoIcms(t)) I.vendasOutras += r.v;
+        else if (!t.sn && r.icms > 0) { I.vendasTributadas += r.v; I.debitoAliq += r.icms; I.debitoNota += r.icms; if (!interna) I.vendasInter += r.v; } // regime normal: ICMS destacado na nota
+        else if (!interna) {
+          // outra UF: contribuinte (CNPJ) paga a interestadual; não contribuinte (CPF) = interestadual + DIFAL = alíquota interna do destino (EC 87/2015)
+          const contrib = String(r.dest || '').length === 14;
+          const al = contrib ? aliqInterestadual(ufEmp, r.ufD, r.orig) : (aliqInternaUf(r.ufD) || aliqUf);
+          I.vendasTributadas += r.v; I.vendasInter += r.v; I.debitoAliq += r.v * al; I[contrib ? 'debitoInterContrib' : 'debitoInterNaoContrib'] += r.v * al;
+        } else {
+          const pf = perfil[r.ncm];
+          if (pf && pf.tipo === 'st') { I.vendasST += r.v; I.stInferido += r.v; }
+          else if (pf && pf.tipo === 'isento') I.vendasOutras += r.v;
+          else { const al = pf ? pf.aliq : aliqUf; I.vendasTributadas += r.v; I.debitoAliq += r.v * al; I[pf ? 'debitoPerfil' : 'debitoModal'] += r.v * al; }
+        }
       } else if (cl === 'compra' || cl === 'bonifRec' || cl === 'importacao' || cl === 'servTomado') {
         const fx = add(acc.fornecedores, r.emit, r.v, { sn: null });
         if (r.sn === '1' || r.sn === '0') fx.sn = r.sn === '1';
         if (cl !== 'servTomado') add(acc.comprasNcm, r.ncm || '(sem NCM)', r.v, { desc: r.desc });
-        if (r.st > 0 || /^(5401|5403|5405|6401|6403|6404)$/.test(r.cfop)) acc.icms.comprasST += r.v; else acc.icms.creditoCompras += r.icms;
+        const t = tribIcms(r), I = acc.icms;
+        if (stCompra(t, r)) I.comprasST += r.v; else I.creditoCompras += r.icms + (r.snCred || 0);
+        // antecipação (Simples): compra de outra UF para revenda, sem ST — diferença entre a alíquota interna e a interestadual (LC 123, art. 13, § 1º, XIII, "g")
+        if (cl === 'compra' && r.ufE && ufEmp && r.ufE !== ufEmp && !stCompra(t, r) && !isentoIcms(t)) {
+          const pf = perfil[r.ncm];
+          if (!pf || pf.tipo === 'trib') {
+            const ai = pf ? pf.aliq : aliqUf;
+            const ae = (!t.sn && r.pIcms > 0) ? r.pIcms / 100 : aliqInterestadual(r.ufE, ufEmp, r.orig);
+            const dif = Math.max(0, ai - ae) * r.v;
+            I.antecipacao += dif; I.comprasInter += r.v; if (ae <= 0.0401) I.antecipacaoImport += dif;
+          }
+        }
         if (r.cclass && r.ncm) {
           const cod = String(r.cclass).padStart(6, '0');
           const c = acc.cclassCompras[r.ncm] || (acc.cclassCompras[r.ncm] = { n: 0, peso: 0, porCod: {} });
@@ -345,9 +413,10 @@
       vendasPjNormalPct: (res.clientes.pjNormal + res.clientes.pjDesconhecido) / vendas * 100,
       vendasPjSimplesPct: res.clientes.pjSimples / vendas * 100,
       icmsApuradoPct: Math.max(0, icmsDeb - icmsCred) / vendas * 100,
+      antecipacaoIcmsPct: (res.acc.icms.antecipacao || 0) / vendas * 100,
       reducaoComprasPct: res.composicao.reducaoComprasPct
     };
   }
 
-  G.RTImport = { analisar, agregar, montarComposicao, sugerir, classItem, ROT, PADRAO, PADRAO_COLS, linhasPadrao };
+  G.RTImport = { analisar, agregar, montarComposicao, sugerir, classItem, ROT, PADRAO, PADRAO_COLS, linhasPadrao, aliqInterestadual, tribIcms };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -65,6 +65,7 @@
       folha: pct(inp.folhaPct),
       cpp: inp.cppPct === null || inp.cppPct === undefined || inp.cppPct === '' ? P.cppPadrao : pct(inp.cppPct),
       icms: pct(inp.icmsEfetivoPct),
+      antecip: pct(inp.antecipacaoIcmsPct),
       icmsSobreReceita: !!inp.icmsSobreReceita,
       segregar: inp.segregarIcmsSt !== false,
       issInformado: !(inp.issEfetivoPct === null || inp.issEfetivoPct === undefined || inp.issEfetivoPct === ''),
@@ -309,6 +310,9 @@
       }
       if (d.cppFora) { L.push({ codigo: 'cppForaDas', descricao: 'CPP por fora do DAS (Anexo IV)', valor: d.cppFora, explicacao: `No Anexo IV a CPP não está no DAS{{lei}}: folha de ${fmtP(n.folha)} da receita × 20% (optante do Simples é dispensado de terceiros){{lei}}.` }); total += d.cppFora; }
       if (isValor) { L.push({ codigo: 'impostoSeletivo', descricao: 'Imposto Seletivo', valor: isValor, explicacao: `Receita sujeita de ${fmtR(n.receitaIs)} × ${fmtP(n.aliqIs)}{{premissa}}.` }); total += isValor; }
+      const antecip = n.antecip > 0 && n.wMerc > 0 ? n.antecip * n.R * P.fatorTransicao[ano] : 0;
+      const antecipTxt = `Antecipação de ICMS nas compras de outras UFs sem ST: ${fmtP(n.antecip)} da receita (diferença entre a alíquota interna e a interestadual){{premissa}}. No Simples não gera crédito — é custo (LC 123, art. 13, § 1º, XIII, "g", e art. 23). Some com o ICMS até 2033. ${anoTxt}`;
+      if (antecip) { L.push({ codigo: 'icmsAntecipacao', descricao: 'Antecipação de ICMS (compras interestaduais)', valor: antecip, explicacao: antecipTxt }); total += antecip; }
       res.simplesUnificado = { total, elegivel: true, linhas: L, embutido: d.cbs + d.ibs, das: d, ibsFora: foraIbs };
 
       // ---- Simples Híbrido
@@ -325,6 +329,7 @@
       }
       if (d.cppFora) { L2.push({ codigo: 'cppForaDas', descricao: 'CPP por fora do DAS (Anexo IV)', valor: d.cppFora, explicacao: 'Folha × 20%{{lei}}.' }); total2 += d.cppFora; }
       if (isValor) { L2.push({ codigo: 'impostoSeletivo', descricao: 'Imposto Seletivo', valor: isValor, explicacao: '{{premissa}}' }); total2 += isValor; }
+      if (antecip) { L2.push({ codigo: 'icmsAntecipacao', descricao: 'Antecipação de ICMS (compras interestaduais)', valor: antecip, explicacao: antecipTxt }); total2 += antecip; }
       res.simplesHibrido = { total: total2, elegivel: true, linhas: L2, ap, das: d };
     } else {
       const motivo = n.impeditivo ? 'fator impeditivo informado' : (n.atividades.some(a => a.vedada) ? 'atividade vedada ao Simples' : 'RBT12 acima de R$ 4,8 milhões');
