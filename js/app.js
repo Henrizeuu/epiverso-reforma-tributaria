@@ -24,8 +24,41 @@
     ncmManual: LS.get('ncmManual', {}), config: LS.get('config', { escritorio: 'Escritório de Contabilidade', responsavel: '', cidade: '', aliquotas: null, custoCapital: 15, prazo: 30 }),
     form: LS.get('form', null), importacao: null, resultado: null, tela: 'lista', unidades: LS.get('unidades', {}), anoSel: 2027, detAberto: {}
   };
-  const salvar = () => { LS.set('empresas', S.empresas); LS.set('simulacoes', S.simulacoes); LS.set('atividades', S.atividades); LS.set('ncmManual', S.ncmManual); LS.set('config', S.config); LS.set('form', S.form); LS.set('unidades', S.unidades); };
+  const salvar = () => { if (G.EPIVERSO_BRIDGE) { LS.set('form', S.form); LS.set('unidades', S.unidades); LS.set('ncmManual', S.ncmManual); LS.set('atividades', S.atividades); LS.set('config', S.config); return; } LS.set('empresas', S.empresas); LS.set('simulacoes', S.simulacoes); LS.set('atividades', S.atividades); LS.set('ncmManual', S.ncmManual); LS.set('config', S.config); LS.set('form', S.form); LS.set('unidades', S.unidades); };
   RT.S = S;
+
+  // ---------------- ponte com o sistema hospedeiro (Epiverso) ----------------
+  // Se a página definir window.EPIVERSO_BRIDGE, clientes e simulações vêm de lá e são salvos lá; o navegador
+  // guarda só o rascunho. XML e planilhas NUNCA são gravados: são lidos na memória e descartados.
+  // Contrato (todas as funções são opcionais e podem devolver Promise):
+  //   listarClientes()            → [{ id, cnpj, nome, uf, regimeAtual, segmento?, cnae?, cnaeCod? }]
+  //   listarSimulacoes()          → [registro de simulação]   (ver salvarSim)
+  //   salvarSimulacao(registro)   → { id? }
+  //   excluirSimulacao(id)
+  //   dadosEscritorio()           → { escritorio, responsavel, registro, cidade }
+  const BR = G.EPIVERSO_BRIDGE || null;
+  RT.bridge = BR;
+  const REGIME_HOST = v => { const t = String(v || '').toLowerCase(); if (/simples|mei/.test(t)) return 'simplesUnificado'; if (/presumid/.test(t)) return 'lucroPresumido'; if (/real/.test(t)) return 'lucroReal'; return v || 'simplesUnificado'; };
+  async function carregarDoHost() {
+    if (!BR) return;
+    try {
+      if (BR.listarClientes) {
+        const cs = (await BR.listarClientes()) || [];
+        const locais = new Map(S.empresas.map(e => [e.cnpj, e]));
+        S.empresas = cs.map(c => {
+          const cnpj = String(c.cnpj || '').replace(/\D/g, ''); const l = locais.get(cnpj) || {};
+          return Object.assign({}, l, { id: String(c.id || l.id || cnpj), cnpj, nome: c.nome || c.razaoSocial || l.nome || cnpj, uf: c.uf || l.uf || 'SC', regimeAtual: REGIME_HOST(c.regimeAtual || l.regimeAtual), segmento: c.segmento || l.segmento || '', cnae: c.cnae || l.cnae, cnaeCod: c.cnaeCod || l.cnaeCod, doHost: true });
+        });
+      }
+      if (BR.listarSimulacoes) { const ss = await BR.listarSimulacoes(); if (Array.isArray(ss)) S.simulacoes = ss; }
+      if (BR.dadosEscritorio) { const d = await BR.dadosEscritorio(); if (d) Object.assign(S.config, d); }
+      salvarLocal(); if (S.tela) ir(S.tela);
+    } catch (e) { console.warn(e); toast('Não foi possível carregar clientes e simulações do Epiverso.', 6000); }
+  }
+  // com a ponte, o navegador guarda só rascunho e preferências (clientes e simulações ficam no Epiverso)
+  function salvarLocal() { if (!BR) return; LS.set('form', S.form); LS.set('unidades', S.unidades); LS.set('ncmManual', S.ncmManual); LS.set('atividades', S.atividades); LS.set('config', S.config); }
+  const hostSalvar = reg => { if (BR && BR.salvarSimulacao) Promise.resolve(BR.salvarSimulacao(clone(reg))).then(r => { if (r && r.id && r.id !== reg.id) { const old = reg.id; reg.id = r.id; if (S.form && S.form.id === old) S.form.id = r.id; } }).catch(e => { console.warn(e); toast('Falha ao salvar a simulação no Epiverso.', 6000); }); };
+  const hostExcluir = id => { if (BR && BR.excluirSimulacao) Promise.resolve(BR.excluirSimulacao(id)).catch(e => console.warn(e)); };
 
   function toast(msg, ms = 3200) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), ms); }
   RT.toast = toast;
@@ -287,8 +320,8 @@
   RT.excluirEmpresa = id => { if (!confirm('Excluir a empresa e as simulações dela? (não pode ser desfeito)')) return; S.empresas = S.empresas.filter(e => e.id !== id); S.simulacoes = S.simulacoes.filter(s => s.empresaId !== id); salvar(); renderLista(); };
   RT.novaSim = empId => { const e = empId ? S.empresas.find(x => x.id === empId) : null; S.form = novoForm(e); if (e && e.segmento) aplicarSegmento(e.segmento, true); S.importacao = null; salvar(); ir('form'); };
   RT.abrirSim = id => { const s = S.simulacoes.find(x => x.id === id); if (!s) return; S.form = clone(s.form); S.form.id = s.id; S.importacao = s.importacaoResumo ? { resumoSalvo: s.importacaoResumo } : null; salvar(); ir('resultado'); };
-  RT.clonarSim = id => { const s = S.simulacoes.find(x => x.id === id); const c = clone(s); c.id = uid(); c.nome = s.nome + ' (cópia)'; c.form.nomeCenario = c.nome; c.form.id = c.id; c.criadaEm = new Date().toISOString(); S.simulacoes.push(c); salvar(); renderLista(); toast('Cenário clonado.'); };
-  RT.excluirSim = id => { if (!confirm('Excluir esta simulação?')) return; S.simulacoes = S.simulacoes.filter(s => s.id !== id); salvar(); renderLista(); };
+  RT.clonarSim = id => { const s = S.simulacoes.find(x => x.id === id); const c = clone(s); c.id = uid(); c.nome = s.nome + ' (cópia)'; c.form.nomeCenario = c.nome; c.form.id = c.id; c.criadaEm = new Date().toISOString(); S.simulacoes.push(c); salvar(); hostSalvar(c); renderLista(); toast('Cenário clonado.'); };
+  RT.excluirSim = id => { if (!confirm('Excluir esta simulação?')) return; S.simulacoes = S.simulacoes.filter(s => s.id !== id); salvar(); hostExcluir(id); renderLista(); };
 
   function salvarSim() {
     const F = S.form; const r = calcular(); if (!r) { toast('Informe o faturamento para calcular.'); return; }
@@ -298,7 +331,8 @@
     let s = F.id && S.simulacoes.find(x => x.id === F.id);
     if (s) { s.form = clone(F); s.nome = F.nomeCenario; s.resumo = resumo; s.importacaoResumo = imp; s.atualizadaEm = new Date().toISOString(); }
     else { F.id = uid(); s = { id: F.id, empresaId: F.empresaId, nome: F.nomeCenario, criadaEm: new Date().toISOString(), form: clone(F), resumo, importacaoResumo: imp }; S.simulacoes.push(s); }
-    salvar(); toast('Simulação salva.');
+    const emp = S.empresas.find(e => e.id === F.empresaId); if (emp) s.cnpj = emp.cnpj;
+    salvar(); hostSalvar(s); toast('Simulação salva.');
   }
   RT.salvarSim = salvarSim;
 
@@ -597,7 +631,11 @@
     if (!c) { S.form.empresaId = null; salvar(); renderForm(); return; }
     if (!cnpjOk(c)) { toast('CNPJ inválido — confira os dígitos.', 5000); return; }
     let e = S.empresas.find(x => x.cnpj === c);
-    if (!e) { e = { id: uid(), nome: 'Empresa ' + fmtCnpj(c), cnpj: c, uf: S.form.uf, regimeAtual: S.form.regimeAtual, segmento: '' }; S.empresas.push(e); }
+    if (!e) {
+      e = { id: uid(), nome: 'Empresa ' + fmtCnpj(c), cnpj: c, uf: S.form.uf, regimeAtual: S.form.regimeAtual, segmento: '' }; S.empresas.push(e);
+      // integrado: cliente novo vai para o cadastro do Epiverso
+      if (BR && BR.criarCliente) Promise.resolve(BR.criarCliente({ cnpj: c, nome: e.nome, uf: e.uf, regimeAtual: e.regimeAtual })).then(r => { if (r && r.id) { const old = e.id; e.id = String(r.id); if (S.form.empresaId === old) S.form.empresaId = e.id; e.doHost = true; salvar(); } }).catch(er => console.warn(er));
+    }
     if (S.importacao && S.importacao.res && S.importacao.res.cnpjEmpresa !== c) S.importacao = null;
     RT.setEmpresa(e.id);
     completarCadastro(c);
@@ -1101,5 +1139,6 @@
     $('modal').addEventListener('click', e => { if (e.target.id === 'modal') RT.fecharModal(); });
     if (S.form && !S.form.premissas) S.form = null;
     ir(S.simulacoes.length || S.empresas.length ? 'lista' : 'form');
+    carregarDoHost();
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

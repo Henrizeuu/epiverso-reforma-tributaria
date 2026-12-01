@@ -61,6 +61,9 @@ Alíquotas ad valorem de 2027 da MP 1.399/2026 em `P.isAliquotas2027` (bebidas a
 `node tests/validate_cclass.js --detalhe` compara a classificação com classificações de referência guardadas em `tests/cclass_privado.json` (fora do git, porque vem de produtos de clientes). Hoje: 16.060 produtos de farmácia e 243 NCMs de mercearia, com 97,5% de concordância na redução. As divergências restantes são casos em que seguimos o texto oficial: fraldas (9619.00.00, 60% — Anexo VIII), luvas de procedimento (dispositivo médico, 60%), GLP (monofásico, revenda sem débito) e coco ralado (0801.1, alíquota zero).
 As atividades de cada segmento seguem a tabela `ATIV_SEGMENTO` em `js/cclass.js`.
 
+## Integração com o Epiverso
+`js/bridge.js` (carregado antes de tudo) é o ponto de integração. Se ele definir `window.EPIVERSO_BRIDGE`, os clientes vêm do cadastro do Epiverso e as simulações são salvas lá: `listarClientes`, `criarCliente`, `listarSimulacoes`, `salvarSimulacao`, `excluirSimulacao`, `dadosEscritorio`. O navegador guarda só o rascunho e as preferências. XML e planilhas nunca são gravados. O roteiro completo para a IA do Epiverso está em `PROMPT_EPIVERSO.md`.
+
 ## Estrutura
 | Arquivo | Conteúdo |
 |---|---|

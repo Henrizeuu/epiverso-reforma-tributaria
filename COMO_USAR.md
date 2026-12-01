@@ -9,6 +9,12 @@ Sistema web (HTML + JavaScript, sem instalação) com dois módulos:
 - **Site:** publique a pasta em qualquer hospedagem estática (GitHub Pages, Netlify, servidor próprio). Não precisa de servidor de aplicação nem de banco de dados.
 - **Dados:** os dados ficam **no navegador de quem usa** (localStorage). Em "Simulações", use **Backup (.json)** para guardar e levar para outro computador.
 
+## O que fica salvo
+- **XML e planilhas nunca são gravados:** são lidos na memória do navegador e descartados ao sair da página.
+- **Salvar uma simulação guarda só dados:** as premissas (faturamento, compras, atividades, composição por NCM), o resultado resumido e um resumo da importação (períodos, totais e quantidade de notas). Cada simulação ocupa de 3 a 60 KB.
+- **Sozinho:** o sistema guarda clientes e simulações no navegador.
+- **Integrado ao Epiverso:** clientes e simulações ficam no Epiverso (`js/bridge.js` e `PROMPT_EPIVERSO.md`).
+
 ## Simulação passo a passo
 1. **Nova simulação → CNPJ do cliente.** Nome, UF, regime, CNAE, segmento e atividade principal vêm do cadastro público.
 2. **Método "Detalhado".** Suba juntos:
