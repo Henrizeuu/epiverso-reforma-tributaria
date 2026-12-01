@@ -54,6 +54,10 @@ Informe primeiro o CNPJ do cliente: é por ele que o sistema separa vendas (emit
 - **Venda a não contribuinte em outra UF:** interestadual + DIFAL com base dupla (LC 87, art. 13, § 1º, com a LC 190/2022).
 - Limites: não conhece benefícios estaduais (crédito presumido, TTD), contribuinte com CNPJ sem inscrição estadual nem FCP.
 
+## Validação da classificação (NCM → redução)
+`node tests/validate_cclass.js --detalhe` compara a classificação com classificações de referência guardadas em `tests/cclass_privado.json` (fora do git, porque vem de produtos de clientes). Hoje: 16.060 produtos de farmácia e 243 NCMs de mercearia, com 97,5% de concordância na redução. As divergências restantes são casos em que seguimos o texto oficial: fraldas (9619.00.00, 60% — Anexo VIII), luvas de procedimento (dispositivo médico, 60%), GLP (monofásico, revenda sem débito) e coco ralado (0801.1, alíquota zero).
+As atividades de cada segmento seguem a tabela `ATIV_SEGMENTO` em `js/cclass.js`.
+
 ## Estrutura
 | Arquivo | Conteúdo |
 |---|---|

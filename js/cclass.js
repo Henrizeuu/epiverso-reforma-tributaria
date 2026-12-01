@@ -185,22 +185,41 @@
   const reducaoMedia = p => p ? (p.redIbs + p.redCbs) / 2 : 0;
   const classe = cod => B().classes[cod];
   const cst = c => (B().csts || []).find(x => x.cst === c);
-  // atividades típicas de um segmento do simulador (pela composição de vendas)
+  // atividades de cada segmento do simulador (tabela fixa: cada segmento marca as atividades em que o ramo atua;
+  // sem atividade com benefício = alíquota padrão). Segmento fora da tabela: deduz pela composição típica.
+  const ATIV_SEGMENTO = {
+    'Supermercado / Hipermercado': ['cesta', 'alimentos', 'higieneLimpeza', 'higieneSaude', 'hortifruti'],
+    'Mercado de vizinhança / Mercearia': ['cesta', 'alimentos', 'higieneLimpeza', 'higieneSaude'],
+    'Atacarejo / Atacado (cash & carry)': ['cesta', 'alimentos', 'higieneLimpeza', 'higieneSaude'],
+    'Loja de conveniência': ['cesta', 'alimentos'],
+    'Açougue / Casa de carnes': ['cesta', 'alimentos'],
+    'Peixaria': ['cesta', 'alimentos'],
+    'Hortifrúti / Sacolão / Quitanda': ['hortifruti', 'cesta'],
+    'Padaria / Confeitaria': ['cesta', 'alimentos', 'restaurante'],
+    'Distribuidora / Atacado de alimentos': ['alimentos', 'cesta'],
+    'Produtos naturais / Empório': ['cesta', 'alimentos'],
+    'Farmácia / Drogaria': ['farmaceutico', 'higieneLimpeza', 'higieneSaude'],
+    'Farmácia de manipulação': ['farmaceutico'],
+    'Produtos médico-hospitalares': ['disp', 'equipMed', 'acessibilidade'],
+    'Agropecuária / Casa agropecuária': ['agro', 'agroDif'],
+    'Pet shop': [],
+    'Indústria de alimentos': ['cesta', 'alimentos'],
+    'Indústria farmacêutica': ['farmaceutico'],
+    'Indústria de bebidas': ['alimentos'],
+    'Indústria de cosméticos / higiene': ['higieneLimpeza', 'higieneSaude'],
+    'Indústria em geral (sem redução)': [],
+    'Vestuário / Moda / Calçados': [], 'Material de construção': [], 'Autopeças / Acessórios': [], 'Móveis / Decoração': [],
+    'Eletrônicos / Informática': [], 'Papelaria': ['editorial'], 'Bebidas / Adega / Tabacaria': [],
+    'Cosméticos / Perfumaria': ['higieneLimpeza', 'higieneSaude'], 'Ótica': [], 'Joalheria / Relojoaria': [], 'Floricultura': [],
+    'Outro / Loja em geral': [], 'Bar / Restaurante / Lanchonete': ['restaurante']
+  };
   function atividadesDoSegmento(seg) {
+    if (ATIV_SEGMENTO[seg]) return ATIV_SEGMENTO[seg].slice();
     const s = G.RTParams && G.RTParams.segmentos && G.RTParams.segmentos[seg]; if (!s) return [];
-    const nome = String(s.nome || seg).toLowerCase();
     const out = new Set();
     const porComp = { cesta: ['cesta'], horti: ['hortifruti'], alim: ['alimentos'], higiene: ['higieneLimpeza', 'higieneSaude'], medic: ['farmaceutico', 'disp'], agro: ['agro'] };
     Object.keys(s.comp || {}).forEach(k => (porComp[k] || []).forEach(a => out.add(a)));
-    if (/farm|drog/.test(nome)) ['farmaceutico', 'higieneLimpeza', 'higieneSaude', 'disp'].forEach(a => out.add(a));
-    if (/supermerc|mercad|mercear|atacad|padar|a[çc]oug|hortifr|alimento/.test(nome)) ['cesta', 'alimentos', 'hortifruti', 'inNatura', 'higieneLimpeza', 'higieneSaude'].forEach(a => out.add(a));
-    if (/restaur|bar|lanch/.test(nome)) out.add('restaurante');
-    if (/agro|rural/.test(nome)) ['agro', 'inNatura'].forEach(a => out.add(a));
-    if (/combust|posto/.test(nome)) out.add('combustDist');
-    if (/livr|editor|gr[aá]fic/.test(nome)) out.add('editorial');
-    if (/[oó]tic|ortop|hospitalar|m[eé]dic/.test(nome)) ['disp', 'acessibilidade'].forEach(a => out.add(a));
-    if (/educa|escola/.test(nome)) out.add('educacao');
-    if (/sa[uú]de|cl[ií]nic|hospital|laborat/.test(nome)) out.add('saudeServ');
+    if (s.restaurante) out.add('restaurante');
     return [...out];
   }
 
