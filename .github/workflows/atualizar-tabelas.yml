@@ -1,0 +1,32 @@
+name: Atualizar tabelas oficiais
+
+on:
+  schedule:
+    - cron: '0 9 * * 1'   # toda segunda-feira, 06:00 (Brasília)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install openpyxl
+      - name: Baixar fontes oficiais e regenerar bases
+        run: python tools/atualizar_tabelas.py
+      - name: Gravar no repositório se alguma tabela mudou
+        run: |
+          if git diff --quiet -- js/cclass_base.js js/anvisa_base.js; then
+            echo "Nenhuma tabela mudou."
+            exit 0
+          fi
+          git config user.name "atualizador-tabelas"
+          git config user.email "actions@users.noreply.github.com"
+          git add js/cclass_base.js js/anvisa_base.js js/versoes.js versoes.json
+          git commit -m "Tabelas oficiais atualizadas em $(date +%F)"
+          git push

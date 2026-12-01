@@ -1,0 +1,11 @@
+*.xlsx
+*.xls
+*.xml
+!tests/fixtures.json
+tests/fixtures_privadas.json
+tests/*_privad*
+node_modules/
+.DS_Store
+Thumbs.db
+tools/cache/
+__pycache__/

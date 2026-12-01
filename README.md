@@ -1,0 +1,59 @@
+# Epiverso — Planejamento da Reforma Tributária
+
+Sistema web (roda 100% no navegador, sem servidor e sem instalação) para:
+
+1. **Simulador de regimes 2027–2033** — compara Simples Nacional dentro do DAS, Simples Nacional fora do DAS (híbrido), Lucro Presumido e Lucro Real ano a ano na transição da LC 214/2025 (CBS, IBS, IS, extinção gradual de ICMS/ISS), com recomendação, oportunidades de otimização, split payment, memória de cálculo e laudo.
+2. **Consulta cClassTrib em lote** — para cada produto (NCM + descrição) lista todas as possibilidades de CST/cClassTrib da tabela oficial, sugere a classificação para o contexto da operação, calcula as alíquotas efetivas e confere o cClassTrib informado nas notas.
+
+## Como usar
+
+Abra `index.html` no Chrome/Edge, ou sirva a pasta:
+
+```
+python -m http.server 8777
+```
+e acesse `http://localhost:8777/index.html`.
+
+### Simulador
+- **Rápido:** escolha o segmento e preencha (ou não) as premissas — tudo aceita qualquer valor, em % ou em R$.
+- **Detalhado:** suba as planilhas de documentos fiscais (DFe "Itens das notas" e/ou "Notas", NF-e e NFC-e, vendas e compras juntas). O sistema remove canceladas, identifica o CNPJ da empresa, classifica cada item por CFOP (venda, devolução, transferência, remessa, bonificação, compra…), monta faturamento por mês, RBT12, compras, fornecedores do Simples, clientes PJ e o mix de NCM com a redução da LC 214.
+- **Planilha padrão:** para estados que não exportam nesse formato, baixe o modelo no modo detalhado, preencha uma linha por item de nota e suba. O botão "Exportar estes dados na planilha padrão" converte qualquer importação para o modelo.
+- **Relatórios:** laudo resumido e relatório detalhado (imprimir/PDF ou .doc) e detalhamento em Excel (.xlsx).
+
+### Consulta cClassTrib
+Upload (planilha de itens, planilhas DFe, planilha padrão ou XMLs de NF-e/NFC-e) → Empresa → Atividades (como a empresa atua: farmacêutico, higiene e limpeza, cesta básica, alimentos, dispositivos médicos, agro, combustíveis, editorial, vendas ao governo etc.) → Resultado → exportação em Excel.
+
+- **Com atividades marcadas:** cada NCM recebe só as possibilidades das atividades da empresa; nenhuma se aplica = tributação integral (000001).
+- **Sem atividades:** benefício só com evidência (descrição aderente ao item do anexo, item definido pelo próprio NCM ou medicamento identificado); sem evidência = 000001, marcado para conferir.
+- **Medicamentos:** NCM 3003, 3004 e 3006.60 → 200032 (60%). O produto é identificado na base CMED/Anvisa pelo EAN ou pelo nome comercial/princípio ativo; candidatos à alíquota zero do art. 146 (classe terapêutica ou Anexo XIV original) ficam sinalizados e só viram 200009 se a opção for marcada, até a publicação da lista oficial.
+
+## Fontes de dados e atualização automática
+- **cClassTrib/CST:** tabela oficial de Classificação Tributária do IBS e da CBS (Portal DF-e / SVRS), com as listas de NCM/NBS dos anexos da LC 214/2025.
+- **Medicamentos:** lista de preços da CMED/Anvisa (EAN, princípio ativo, classe terapêutica, tarja, tipo) e o Anexo XIV original da LC 214 como referência (`tools/dados/`).
+- **Atualização:** `python tools/atualizar_tabelas.py` baixa as fontes oficiais e regenera `js/cclass_base.js`, `js/anvisa_base.js`, `js/versoes.js` e `versoes.json` (só grava se a fonte mudou). O GitHub Actions (`.github/workflows/atualizar-tabelas.yml`) roda isso toda segunda-feira e faz commit quando há tabela nova; também dá para rodar manualmente em Actions → "Atualizar tabelas oficiais" → Run workflow. As versões aparecem em Parâmetros e atividades.
+- **Simples Nacional:** anexos I a V da LC 123/2006 e partilha 2027–2033 da LC 214/2025.
+- **Regime de fornecedores/clientes:** campo "SN/SNA do emitente" das planilhas; quando não existe, consulta pública gratuita de CNPJ (BrasilAPI → CNPJ.ws → CNPJá), com cache local.
+
+## Validação e limites
+- `node tests/validate.js` compara o motor com as simulações de referência (71 sintéticas + 23 de casos reais mantidas só localmente): **97,8%** dos totais regime × ano ficam dentro de 0,1%. As diferenças restantes estão todas no Simples fora do DAS (híbrido), em casos de borda:
+  - **Exportação no híbrido:** a referência reduz o débito como se a exportação saísse da parte sem redução do mix, mas não faz isso no Presumido nem no Real. Mantivemos o mesmo critério nos três regimes.
+  - **Indústria incentivada da Zona Franca de Manaus:** o ICMS excluído da base do IBS/CBS no híbrido difere (até 0,6%; 1,4% na 6ª faixa).
+  - **Anexo I na 6ª faixa (híbrido, 2027–2032):** débito de IBS/CBS diferente (até 2,1%).
+  - **Uma simulação de versão antiga da referência**, que aplicava o redutor do mix também ao crédito de fornecedores do Simples. As versões mais novas não aplicam.
+- O sistema é ferramenta de **projeção para planejamento**. Laudo, resultado, planilha e consulta trazem o aviso de limitações e responsabilidade: a regulamentação ainda está em curso, as alíquotas de 2027–2033 são de referência, a classificação deve ser confirmada item a item e o parecer é do profissional responsável.
+
+## Estrutura
+| Arquivo | Conteúdo |
+|---|---|
+| `js/params.js` | tabelas do Simples, presunções, alíquotas de referência, médias setoriais |
+| `js/engine.js` | motor de cálculo dos 4 regimes |
+| `js/cclass_base.js` / `js/cclass.js` | base oficial de cClassTrib e motor da consulta (atividades, evidência, medicamentos) |
+| `js/anvisa_base.js` / `js/versoes.js` | base CMED/Anvisa e versões das tabelas (geradas) |
+| `tools/atualizar_tabelas.py` | atualizador das tabelas oficiais |
+| `js/xlsx.js` | leitor de XLSX/CSV em streaming (sem bibliotecas) |
+| `js/importer.js` | análise das planilhas fiscais |
+| `js/app.js`, `js/consulta.js`, `js/report.js` | telas, relatórios e exportações |
+| `tests/validate.js` | valida o motor contra as simulações de referência (`node tests/validate.js`; 71 casos sintéticos no repositório — casos de clientes reais ficam só em `tests/fixtures_privadas.json`, fora do git) |
+| `tests/test_import.js` | testa o importador com uma pasta de planilhas |
+
+Os dados (empresas, simulações, ajustes) ficam no `localStorage` do navegador; use "Backup (.json)" para guardar.

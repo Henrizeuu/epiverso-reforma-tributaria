@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Epiverso — Planejamento da Reforma Tributária</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0a0a'/%3E%3Cg fill='%23fff'%3E%3Crect x='8' y='9' width='16' height='3.2'/%3E%3Crect x='8' y='14.4' width='16' height='3.2'/%3E%3Crect x='8' y='19.8' width='16' height='3.2'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca"><span class="logo"><svg viewBox="0 0 18 18"><rect x="1" y="2" width="16" height="3" fill="#0a0a0a"/><rect x="1" y="7.5" width="16" height="3" fill="#0a0a0a"/><rect x="1" y="13" width="16" height="3" fill="#0a0a0a"/></svg>EPIVERSO</span><small>Reforma Tributária</small></div>
+  <nav id="nav">
+    <button data-tela="lista" class="ativo">Simulações</button>
+    <button data-tela="form">Nova simulação</button>
+    <button data-tela="resultado">Resultado</button>
+    <button data-tela="consulta">Consulta cClassTrib</button>
+    <button data-tela="parametros">Parâmetros e atividades</button>
+    <button data-tela="ajuda">Como funciona</button>
+  </nav>
+</header>
+<main id="app"></main>
+<div id="toast"></div>
+<div id="modal" class="modal oculto"><div class="modal-box"><button class="fechar" onclick="RT.fecharModal()">×</button><div id="modal-corpo"></div></div></div>
+<script src="js/params.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/versoes.js"></script>
+<script src="js/cclass_base.js"></script>
+<script src="js/anvisa_base.js"></script>
+<script src="js/cclass.js"></script>
+<script src="js/ncm.js"></script>
+<script src="js/cnpj.js"></script>
+<script src="js/xlsx.js"></script>
+<script src="js/importer.js"></script>
+<script src="js/xlsxwriter.js"></script>
+<script src="js/report.js"></script>
+<script src="js/app.js"></script>
+<script src="js/consulta.js"></script>
+</body>
+</html>

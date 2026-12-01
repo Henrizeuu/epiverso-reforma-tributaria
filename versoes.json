@@ -1,0 +1,18 @@
+{
+ "cclass": {
+  "fonte": "https://dfe-portal.svrs.rs.gov.br/DFE/ClassificacaoTributaria",
+  "atualizadoEm": "2026-11-30",
+  "hash": "cfb2d4078af0569e"
+ },
+ "anvisa": {
+  "fonte": "https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos/arquivos/lista_pmc_20261109_111901662.xlsx/@@download/file",
+  "atualizadoEm": "2026-11-30",
+  "hash": "de540611c5806d7a",
+  "apresentacoes": 26694,
+  "eans": 27815,
+  "substancias": 2262,
+  "anexoXIVOriginal": 370
+ },
+ "verificadoEm": "2026-11-30T20:24:46",
+ "erros": []
+}
