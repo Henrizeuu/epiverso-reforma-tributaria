@@ -19,6 +19,10 @@
     const n = String(ncm || '').replace(/\D/g, '');
     ctx = ctx || {};
     if (ctx.manual && ctx.manual[n] !== undefined) return { red: +ctx.manual[n], fonte: 'manual', rotulo: 'Ajuste manual' };
+    // combustíveis e GLP (monofásico, LC 214, art. 172 e seguintes): IBS/CBS cobrados uma vez na produção/importação;
+    // na revenda não há débito (e a compra não gera crédito). Só o produtor/importador tem débito.
+    if (/^(27101[29]|2711|220710|22072011|3826)/.test(n) && !(ctx.atividades || []).includes('combustProd'))
+      return { red: 100, fonte: 'oficial', rotulo: 'Combustível/GLP monofásico — IBS/CBS já cobrados na produção ou importação (LC 214, art. 172); revenda sem débito', cClassTrib: '620006', cst: '620', confianca: 'alta' };
     let of = null;
     if (G.RTCClass) {
       const r = G.RTCClass.sugerir(n, descricao || '', { atividades: ctx.atividades || [], ean: ctx.ean, zeroCandidatos: ctx.zeroCandidatos });
