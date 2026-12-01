@@ -57,3 +57,5 @@ Upload (planilha de itens, planilhas DFe, planilha padrão ou XMLs de NF-e/NFC-e
 | `tests/test_import.js` | testa o importador com uma pasta de planilhas |
 
 Os dados (empresas, simulações, ajustes) ficam no `localStorage` do navegador; use "Backup (.json)" para guardar.
+
+Ao publicar uma alteração, troque o `?v=` dos `<script>` e do CSS no `index.html` (ex.: `?v=20261201c` → `?v=20261202a`). Assim o navegador baixa os arquivos novos em vez de usar os guardados em cache.
