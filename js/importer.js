@@ -138,7 +138,7 @@
     }
     return { total, imp, base };
   }
-  const regraAntecipacao = uf => { const P = G.RTParams || {}, r = (P.antecipacaoUf || {})[uf]; return Object.assign({}, P.antecipacaoPadrao || {}, r || {}, r ? { conferir: false } : {}, { uf }); };
+  const regraAntecipacao = uf => { const P = G.RTParams || {}, r = (P.antecipacaoUf || {})[uf]; return Object.assign({}, P.antecipacaoPadrao || {}, r || {}, r ? { conferir: !!r.conferir } : {}, { uf }); };
 
   function novoAcc() {
     const o = () => ({ total: 0, qtd: 0 });

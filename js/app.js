@@ -569,7 +569,7 @@
   function antecNota(F, imp) {
     const g = regraAntec(F), sel = (k, ops) => `<select class="mini" onchange="RT.setAntecRegra('${k}',this.value)">${ops.map(([v, t]) => `<option value="${v}" ${String(g[k]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
     const res = S.importacao && S.importacao.res, c = res && res._antec;
-    return `<span class="badge-src">regra ${h(F.uf)}${g.conferir && !F.antecRegra ? ' (geral — conferir)' : ''}</span> <span class="pequeno">${h(g.fonte || '')}</span>
+    return `<span class="badge-src">regra ${h(F.uf)}${F.antecRegra ? ' (ajustada por você)' : g.conferir ? ((P.antecipacaoUf || {})[F.uf] ? ' (conferir)' : ' (regra geral — conferir)') : ' (conferida)'}</span> <span class="pequeno">${h(g.fonte || '')}</span>
       <div class="linha pequeno" style="margin-top:4px;gap:6px">${sel('escopo', [['todas', 'todas as compras de outra UF'], ['importados', 'só importados (4%)'], ['nao', 'não cobra']])}${sel('base', [['fora', 'base por fora'], ['dentro', 'por dentro (base dupla)']])}${sel('dispensaFornSN', [['false', 'cobra de fornecedor do Simples'], ['true', 'dispensa fornecedor do Simples']])}${sel('difMin', [['0', 'sem limite'], ['0.06', 'dispensa se diferença ≤ 6%']])}${F.antecRegra ? '<a href="#" onclick="RT.setAntecRegra(null);return false">voltar à regra da UF</a>' : ''}</div>
       ${c ? `<span class="conv">calculado sobre ${fmtR(c.base / (res.nMeses || 1))}/mês de compras interestaduais elegíveis${c.total ? ' · importados (4%): ' + fmtP(c.imp / c.total * 100, 0) + ' do valor' : ''}</span>` : ''}`;
   }
