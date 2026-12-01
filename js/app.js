@@ -77,13 +77,21 @@
   RT.dica = dica;
 
   // ---------------- catálogo de atividades ----------------
+  // cada segmento de comércio/indústria vira uma atividade (tipoId = seg_<nome>)
+  const SEG_GENERICO = { 'Outro / Loja em geral': 'comercio', 'Indústria em geral (sem redução)': 'industria', 'Bar / Restaurante / Lanchonete': 'restaurante' };
+  function tipoDoSegmento(seg) {
+    if (!seg || !P.segmentos[seg]) return null;
+    return SEG_GENERICO[seg] || 'seg_' + seg.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  }
   function catalogo() {
-    const base = [
-      { id: 'comercio', grupo: 'Comércio', nome: 'Comércio / revenda de mercadorias', anexo: 'I', presKey: 'comercio', servico: false, red: null },
-      { id: 'combustivel', grupo: 'Comércio', nome: 'Revenda de combustíveis', anexo: 'I', presKey: 'combustivel', servico: false, red: null },
-      { id: 'restaurante', grupo: 'Comércio', nome: 'Bar, restaurante ou lanchonete', anexo: 'I', presKey: 'comercio', servico: false, restaurante: true, red: 40, arq: 'restaurante' },
-      { id: 'industria', grupo: 'Indústria', nome: 'Indústria (fabricação própria)', anexo: 'II', presKey: 'industria', servico: false, red: null }
-    ];
+    const segs = Object.entries(P.segmentos).filter(([n]) => !SEG_GENERICO[n]).map(([n, sg]) => ({ id: tipoDoSegmento(n), grupo: sg.industria ? 'Indústria' : 'Comércio', nome: n, segmento: n, anexo: sg.industria ? 'II' : 'I', presKey: sg.industria ? 'industria' : 'comercio', servico: false, red: null, arq: sg.arq }));
+    const base = segs.filter(x => x.grupo === 'Comércio').concat([
+      { id: 'restaurante', grupo: 'Comércio', nome: 'Bar / Restaurante / Lanchonete', segmento: 'Bar / Restaurante / Lanchonete', anexo: 'I', presKey: 'comercio', servico: false, restaurante: true, red: 40, arq: 'restaurante' },
+      { id: 'combustivel', grupo: 'Comércio', nome: 'Posto / revenda de combustíveis', anexo: 'I', presKey: 'combustivel', servico: false, red: null },
+      { id: 'comercio', grupo: 'Comércio', nome: 'Comércio / revenda de mercadorias (outros)', segmento: 'Outro / Loja em geral', anexo: 'I', presKey: 'comercio', servico: false, red: null }
+    ], segs.filter(x => x.grupo === 'Indústria'), [
+      { id: 'industria', grupo: 'Indústria', nome: 'Indústria em geral (sem redução)', segmento: 'Indústria em geral (sem redução)', anexo: 'II', presKey: 'industria', servico: false, red: null, arq: 'indGeral' }
+    ]);
     const serv = P.categoriasServico.filter(c => c.id !== 'restaurante').map(c => ({ id: 'serv_' + c.id, grupo: 'Serviços', nome: c.nome, anexo: c.anexo || (c.fatorR ? 'V' : 'III'), presKey: c.pres, servico: true, fatorR: !!c.fatorR, vedada: !!c.vedaSN, red: c.red * 100, arq: c.arq }));
     const cust = S.atividades.map(a => Object.assign({ custom: true, grupo: 'Suas atividades' }, a));
     return base.concat(serv, cust);
@@ -446,8 +454,9 @@
       const arq = P.arquetipos[c.arq || (c.servico ? 'servicosGerais' : ((P.segmentos[S.form.segmento] || {}).arq || 'varejoGeral'))];
       if (c.margem !== undefined && c.margem !== null) a.margemPct = c.margem; else if (arq) a.margemPct = arq.margem * 100;
       if (i === 0 && arq) { if (S.form.folhaOrigem !== 'informado' && S.form.folhaOrigem !== 'planilha') S.form.folhaPct = (c.folha ?? arq.folha * 100); if (S.form.icmsOrigem === 'media') S.form.icmsEfetivoPct = (c.icms ?? arq.icms * 100); }
-      if (c.restaurante) { S.form.icmsSobreReceita = true; S.form.icmsEfetivoPct = (P.rdaPorUf[S.form.uf] || 0.032) * 100; S.form.segregarIcmsSt = false; if (!S.form.segmento || S.form.composicaoModo === 'segmento') aplicarSegmento('Bar / Restaurante / Lanchonete', true); }
+      if (c.restaurante && i === 0) { S.form.icmsSobreReceita = true; S.form.icmsEfetivoPct = (P.rdaPorUf[S.form.uf] || 0.032) * 100; S.form.segregarIcmsSt = false; if (!S.form.segmento || S.form.composicaoModo === 'segmento') aplicarSegmento('Bar / Restaurante / Lanchonete', true, true); }
       if (c.custom && c.red !== null && c.red !== undefined && !c.servico) { S.form.composicaoModo = 'manual'; S.form.composicao = [{ uid: uid(), descricao: c.nome, pctReceita: 100, reducaoPct: c.red }]; }
+      if (c.segmento && !c.restaurante) { if (i === 0) aplicarSegmento(c.segmento, true, true); else { const aq = P.arquetipos[(P.segmentos[c.segmento] || {}).arq]; if (aq) a.margemPct = aq.margem * 100; } }
       return true;
   }
   RT.setAtiv = (i, k, v) => {
@@ -460,8 +469,13 @@
     salvar(); renderForm();
   };
   // composição
-  function aplicarSegmento(seg, silencioso) {
+  function aplicarSegmento(seg, silencioso, daAtividade) {
     const F = S.form; F.segmento = seg;
+    const a0 = F.atividades && F.atividades[0], t0 = tipoDoSegmento(seg);
+    if (!daAtividade && a0 && t0 && !a0.servico && a0.tipoId !== 'combustivel' && a0.tipoId !== t0) {
+      const c = catalogo().find(x => x.id === t0);
+      if (c) Object.assign(a0, { tipoId: t0, nome: c.nome, anexo: c.anexo, presKey: c.presKey, restaurante: !!c.restaurante });
+    }
     const s = P.segmentos[seg];
     if (F.composicaoModo !== 'ncm') { F.composicaoModo = 'segmento'; F.composicao = compSegmento(seg); }
     if (s) {
@@ -470,7 +484,6 @@
       if (F.icmsOrigem === 'media') F.icmsEfetivoPct = (s.restaurante ? (P.rdaPorUf[F.uf] || 0.032) : arq.icms) * 100;
       F.atividades.forEach(a => { if (!a.servico) a.margemPct = arq.margem * 100; });
       F.segregarIcmsSt = !s.restaurante; F.icmsSobreReceita = !!s.restaurante;
-      if (s.industria && F.atividades[0] && F.atividades[0].tipoId === 'comercio') { Object.assign(F.atividades[0], { tipoId: 'industria', nome: 'Indústria (fabricação própria)', anexo: 'II', presKey: 'industria' }); }
       if (s.isPct && !F.receitaIs) { /* sugestão de IS: deixa para o usuário */ }
     }
     if (!silencioso) { salvar(); renderForm(); }
@@ -785,13 +798,14 @@
     const rt = receitaPorTipo(res), conhecida = rt.revenda + rt.producao + rt.servico + rt.transporte + rt.comunicacao;
     let partes;
     if (conhecida > 0 && conhecida >= 0.5 * rt.total) {
-      const tRev = tPri === 'restaurante' || tPri === 'combustivel' ? tPri : 'comercio';
-      const tProd = tPri === 'restaurante' ? 'restaurante' : 'industria';
+      const sg = P.segmentos[F.segmento] || {}, tSeg = tipoDoSegmento(F.segmento);
+      const tRev = tPri === 'restaurante' || tPri === 'combustivel' ? tPri : (tSeg && !sg.industria ? tSeg : 'comercio');
+      const tProd = tPri === 'restaurante' ? 'restaurante' : (tSeg && sg.industria ? tSeg : 'industria');
       const m = {};
       [[tRev, rt.revenda], [tProd, rt.producao], [tServ, rt.servico], ['serv_cargas', rt.transporte], ['serv_comunicacao', rt.comunicacao]].forEach(([t, v]) => { if (v / conhecida >= 0.005) m[t] = (m[t] || 0) + v; });
       const soma = Object.values(m).reduce((s, v) => s + v, 0) || 1;
       partes = Object.entries(m).map(([t, v]) => [t, v / soma * 100]).sort((a, b) => b[1] - a[1]);
-    } else if (tPri) partes = [[tPri, 100]];
+    } else if (tPri) partes = [[(tPri === 'comercio' || tPri === 'industria') && tipoDoSegmento(F.segmento) ? tipoDoSegmento(F.segmento) : tPri, 100]];
     else return null;
     const antes = F.atividades.map(a => a.tipoId + ':' + Math.round(a.pct * 100)).join('|');
     const velhas = F.atividades;
