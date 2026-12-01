@@ -184,7 +184,7 @@
         icms: num(xtag(ic, 'vICMS')), pIcms: num(xtag(ic, 'pICMS')), csosn: xtag(ic, 'CSOSN') || xtag(ic, 'CST'), st: num(xtag(ic, 'vICMSST')),
         cclass: xtag(ib, 'cClassTrib'), pRed: xtag(xgrp(ib, 'gCBS'), 'pRedAliq') || undefined, mod,
         ufE, ufD, orig: xtag(ic, 'orig').slice(0, 1), redBc: num(xtag(ic, 'pRedBC')), pEfet: 0, snCred: num(xtag(ic, 'vCredICMSSN')),
-        cod: xtag(pr, 'cProd'), ex: so(xtag(pr, 'EXTIPI'))
+        cod: xtag(pr, 'cProd'), ex: so(xtag(pr, 'EXTIPI')), src: 'xml'
       };
       ctx.itensRows.push(r); n++;
       if (sit === 'Autorizado') { if (tipo === 'S') ctx.contEmit[emit] = (ctx.contEmit[emit] || 0) + 1; ctx.contDest[dest] = (ctx.contDest[dest] || 0) + 1; }
@@ -280,6 +280,12 @@
       info.tipo = tipo || 'desconhecido';
     }
     if (raw0.canceladas.size) for (const r of itensRows) if (raw0.canceladas.has(r.chave)) r.sit = 'Cancelado';
+    // a mesma nota em XML e na planilha de itens: fica a versão do XML
+    const chXml = new Set(itensRows.filter(r => r.src === 'xml').map(r => r.chave));
+    if (chXml.size && itensRows.some(r => r.src !== 'xml' && chXml.has(r.chave))) {
+      let tirados = 0; const ficam = itensRows.filter(r => { const fora = r.src !== 'xml' && chXml.has(r.chave); if (fora) { tirados++; const a = arquivos[r.a]; if (a) a.duplicadas = (a.duplicadas || 0) + 1; } return !fora; });
+      itensRows.length = 0; ficam.forEach(r => itensRows.push(r));
+    }
     const raw = { arquivos, itensRows, notasRows, chavesItens, contEmit, contDest, cnpjNome };
     return agregar(raw, opts);
   }
