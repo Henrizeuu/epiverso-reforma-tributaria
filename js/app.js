@@ -535,9 +535,9 @@
       });
       res.tempo = (performance.now() - t0) / 1000;
       S.importacao = { res, files };
-      toast(`Planilhas lidas em ${res.tempo.toFixed(1)} s.`);
-      renderForm();
-      if (res.fornecedores.desconhecido > 0) toast('Há fornecedores sem regime identificado — use "Consultar na Receita" para buscar via API.', 5000);
+      aplicarImportacao(true);
+      toast(`Planilhas lidas em ${res.tempo.toFixed(1)} s — campos preenchidos com os dados apurados.`, 5000);
+      await completarRegimes();
     } catch (e) { console.error(e); S.importacao = null; toast('Erro ao ler: ' + e.message, 6000); renderForm(); }
   }
   RT.importar = importar;
@@ -572,7 +572,8 @@
     const buckets = {}; comp.forEach(l => { const k = l.reducaoPct === null ? 'segmento' : String(l.reducaoPct); buckets[k] = (buckets[k] || 0) + l.pctReceita; });
     const meses = res.meses;
     return `<div class="sucesso" style="margin-top:12px"><b>Planilhas analisadas</b> em ${(res.tempo || 0).toFixed(1)} s — empresa <b>${h(fmtCnpj(res.cnpjEmpresa))}</b> · ${res.nMeses} meses com vendas (${h(meses[0] || '')} a ${h(meses[meses.length - 1] || '')}).
-      <div class="linha" style="margin-top:6px"><button class="btn pri peq" onclick="RT.aplicarImport()">✔ Aplicar dados ao formulário</button><button class="btn peq" onclick="RT.consultarRegimes()">🔎 Consultar regime de fornecedores/clientes na Receita (${nFd + nCd} sem regime)</button><span id="cnpjProg" class="pequeno"></span></div></div>
+      <div class="linha" style="margin-top:6px"><button class="btn peq" onclick="RT.aplicarImport()">↺ Reaplicar dados das planilhas</button><button class="btn peq" onclick="RT.consultarRegimes()">🔎 Consultar regime na base de CNPJ (${nFd + nCd} sem regime)</button><span id="cnpjProg" class="pequeno"></span></div>
+      <p class="pequeno" style="margin:6px 0 0">Preenchido automaticamente: faturamento, RBT12, devoluções, exportação, compras, despesas creditáveis, fornecedores fora/dentro do Simples, vendas para PJ fora/dentro do Simples e composição da receita por NCM. Folha, margem e ICMS efetivo não vêm nas notas — revise abaixo.</p></div>
       <div class="linha" style="margin-top:10px"><label class="campo" style="width:260px"><span class="rot">Período base ${dica('competencia')}</span><select onchange="RT.reagregar('competencia',this.value)"><option value="">Média de todos os meses (${Object.keys(res.acc.porMes).filter(m => res.acc.porMes[m].vendas > 0).length})</option>${Object.keys(res.acc.porMes).filter(m => res.acc.porMes[m].vendas > 0).sort().reverse().map(m => `<option value="${m}" ${res.competencia === m ? 'selected' : ''}>Só a competência ${m}</option>`).join('')}</select></label>
       <label class="campo"><span class="rot">Compras consideradas ${dica('comprasMetodo')}</span><div class="seg"><button class="${res.comprasMetodo !== 'liquido' ? 'on' : ''}" onclick="RT.reagregar('comprasMetodo','padrao')">Padrão</button><button class="${res.comprasMetodo === 'liquido' ? 'on' : ''}" onclick="RT.reagregar('comprasMetodo','liquido')">Líquidas de devoluções</button></div></label></div>
       <div class="grid g4" style="margin-top:10px">
@@ -613,7 +614,7 @@
   RT.reagregar = (k, v) => {
     const I = S.importacao; if (!I || !I.res) return;
     const o = Object.assign({}, I.res.opts, { [k]: v, manualNcm: S.ncmManual });
-    const t = I.res.tempo; I.res = IMP.agregar(I.res.raw, o); I.res.tempo = t; renderForm();
+    const t = I.res.tempo; I.res = IMP.agregar(I.res.raw, o); I.res.tempo = t; aplicarImportacao(true);
   };
   function barraHtml(itens, tot) {
     tot = tot || 1;
@@ -624,13 +625,26 @@
     const res = S.importacao && S.importacao.res; if (!res) return;
     const lista = Object.entries(res.acc.fornecedores).filter(([, f]) => f.sn === null).map(([c]) => c).concat(Object.entries(res.acc.clientes).filter(([, f]) => f.sn === null).map(([c]) => c));
     if (!lista.length) { toast('Todos os fornecedores e clientes já têm regime identificado.'); return; }
-    if (!confirm(`Consultar ${lista.length} CNPJ(s) de fornecedores/clientes nas APIs públicas e gratuitas (BrasilAPI, CNPJ.ws, CNPJá)? Os CNPJs são enviados a esses serviços.`)) return;
-    const el = $('cnpjProg');
-    await CN.consultarLote(lista, { onProgress: (f, n) => { if (el) el.textContent = `Consultando ${f}/${n}…`; } });
-    // recalcula totais com o cache
-    const novo = await reprocessarRegimes(res);
-    S.importacao.res = novo; toast('Regimes atualizados.'); renderForm();
+    await completarRegimes(true);
   };
+  // consulta nas APIs públicas de CNPJ os fornecedores/clientes sem regime na planilha e reaplica os percentuais
+  async function completarRegimes(forcar) {
+    const res = S.importacao && S.importacao.res; if (!res) return;
+    const lista = Object.entries(res.acc.fornecedores).filter(([, f]) => f.sn === null).map(([c]) => c).concat(Object.entries(res.acc.clientes).filter(([, f]) => f.sn === null).map(([c]) => c));
+    if (!lista.length) { if (forcar) toast('Todos os fornecedores e clientes já têm regime identificado.'); return; }
+    if (S.config.consultaCnpjAuto === false && !forcar) return;
+    toast(`Consultando o regime de ${lista.length} fornecedor(es)/cliente(s) na base pública de CNPJ…`, 4000);
+    const el = $('cnpjProg');
+    try {
+      await CN.consultarLote(lista, { onProgress: (f, n) => { const e2 = $('cnpjProg'); if (e2) e2.textContent = `Consultando CNPJ ${f}/${n}…`; } });
+    } catch (e) { console.warn(e); }
+    if (!S.importacao || S.importacao.res !== res) return; // outra importação começou
+    S.importacao.res = await reprocessarRegimes(res);
+    aplicarImportacao(true, true);
+    const r2 = S.importacao.res, falta = Object.values(r2.acc.fornecedores).filter(f => f.sn === null).length + Object.values(r2.acc.clientes).filter(f => f.sn === null).length;
+    toast(falta ? `Regimes atualizados; ${falta} CNPJ(s) sem resposta das APIs (contados como fora do Simples).` : 'Regimes de fornecedores e clientes identificados e aplicados.', 5000);
+  }
+  RT.completarRegimes = completarRegimes;
   async function reprocessarRegimes(res) {
     let compN = 0, compS = 0, compD = 0;
     for (const [c, f] of Object.entries(res.acc.fornecedores)) { if (f.sn === null) { const x = CN.doCache(c); if (x && x.ok) { f.sn = x.simples || x.mei; f.nome = f.nome || x.nome; } } if (f.sn === true) compS += f.valor; else if (f.sn === false) compN += f.valor; else compD += f.valor; }
@@ -649,8 +663,72 @@
     F.composicaoModo = 'ncm';
     F.reducaoComprasPct = res.composicao.reducaoComprasPct;
   }
-  RT.aplicarImport = () => {
-    const res = S.importacao.res, F = S.form, sg = res.sugestao;
+  RT.aplicarImport = () => { aplicarImportacao(false); };
+  // segmento a partir da descrição do CNAE principal (cadastro público do CNPJ)
+  const CNAE_SEG = [
+    [/fabrica[çc][aã]o de (produtos )?farmac|medicamentos para uso humano/, 'Indústria farmacêutica'],
+    [/fabrica[çc][aã]o de (cosm|perfum|produtos de higiene|sab[õo]es)/, 'Indústria de cosméticos / higiene'],
+    [/fabrica[çc][aã]o de (bebidas|refrigerantes|cervej|sucos)/, 'Indústria de bebidas'],
+    [/fabrica[çc][aã]o de (produtos alimen|latic|massas|biscoit|p[ãa]es|produtos de panifica|panifica)|abate|frigor[ií]fico|torrefa/, 'Indústria de alimentos'],
+    [/fabrica[çc][aã]o|confec[çc][aã]o de|ind[uú]stria/, 'Indústria em geral (sem redução)'],
+    [/com manipula[çc][aã]o|farm[áa]cia de manipula/, 'Farmácia de manipulação'],
+    [/farmac|drogar|medicamentos/, 'Farmácia / Drogaria'],
+    [/hipermercado|supermercado/, 'Supermercado / Hipermercado'],
+    [/minimercado|mercearia|armaz[ée]m/, 'Mercado de vizinhança / Mercearia'],
+    [/conveni[êe]ncia/, 'Loja de conveniência'],
+    [/a[çc]ougue|carnes/, 'Açougue / Casa de carnes'],
+    [/peixe|pescado/, 'Peixaria'],
+    [/hortifrut|frutas|verduras|legumes/, 'Hortifrúti / Sacolão / Quitanda'],
+    [/padaria|confeitaria/, 'Padaria / Confeitaria'],
+    [/produtos naturais|alimentos naturais|emp[óo]rio/, 'Produtos naturais / Empório'],
+    [/atacad.*(aliment|mercadorias em geral)|distribui.*aliment/, 'Distribuidora / Atacado de alimentos'],
+    [/restaurante|lanchonete|bares|\bbar\b|alimenta[çc][aã]o/, 'Bar / Restaurante / Lanchonete'],
+    [/m[ée]dico|hospitalar|ortop[ée]d/, 'Produtos médico-hospitalares'],
+    [/animais dom[ée]sticos|pet ?shop|ra[çc][õo]es/, 'Pet shop'],
+    [/agropecu|insumos agr|defensivos|fertiliz|sementes/, 'Agropecuária / Casa agropecuária'],
+    [/materia(l|is) de constru|ferragens|madeira|tintas|materiais hidr|materiais el[ée]tricos/, 'Material de construção'],
+    [/vestu[áa]rio|cal[çc]ados|roupas|artigos do vestu/, 'Vestuário / Moda / Calçados'],
+    [/pe[çc]as e acess[óo]rios para ve[ií]culos|autope[çc]as/, 'Autopeças / Acessórios'],
+    [/m[óo]veis|decora[çc][aã]o|colch/, 'Móveis / Decoração'],
+    [/inform[áa]tica|eletr[ôo]nic|eletrodom|telefon/, 'Eletrônicos / Informática'],
+    [/papelaria|livros|livraria/, 'Papelaria'],
+    [/bebidas|tabacaria/, 'Bebidas / Adega / Tabacaria'],
+    [/cosm[ée]ticos|perfumaria/, 'Cosméticos / Perfumaria'],
+    [/[óo]ptic|[óo]tic/, 'Ótica'],
+    [/joalheria|rel[óo]gios|joias/, 'Joalheria / Relojoaria'],
+    [/flores|plantas|floricultura/, 'Floricultura']
+  ];
+  function segmentoDoCnae(txt) {
+    const t = String(txt || '').toLowerCase();
+    const m = CNAE_SEG.find(([re, seg]) => re.test(t) && P.segmentos[seg]);
+    return m ? m[1] : null;
+  }
+  RT.segmentoDoCnae = segmentoDoCnae;
+  // nome, UF, regime e segmento da empresa pelo cadastro público do CNPJ
+  async function completarCadastro(cnpj) {
+    let r; try { r = await CN.consultar(cnpj); } catch (e) { return; }
+    if (!r || !r.ok) return;
+    const F = S.form, e = S.empresas.find(x => x.cnpj === cnpj);
+    const avisos = [];
+    if (e) { if (/^Empresa \d/.test(e.nome) && r.nome) e.nome = r.nome; if (r.uf && !e.ufConfirmada) { e.uf = r.uf; e.ufConfirmada = true; } }
+    if (r.uf && F.uf !== r.uf) { F.uf = r.uf; avisos.push('UF ' + r.uf); }
+    const seg = segmentoDoCnae(r.cnae);
+    const segPadrao = !F.segmento || F.segmento === 'Outro / Loja em geral';
+    if (seg && segPadrao) { aplicarSegmento(seg, true); if (e && !e.segmento) e.segmento = seg; avisos.push('segmento ' + seg + ' (CNAE: ' + r.cnae + ')'); }
+    if (r.simples || r.mei) { if (!/^simples/.test(F.regimeAtual)) { F.regimeAtual = 'simplesUnificado'; avisos.push('regime atual Simples Nacional'); } }
+    else if (/^simples/.test(F.regimeAtual)) { F.regimeAtual = 'lucroPresumido'; avisos.push('regime atual: não optante pelo Simples — marcado Lucro Presumido, confira se é Real'); }
+    if (e) e.regimeAtual = F.regimeAtual;
+    salvar(); if (S.tela === 'form') renderForm();
+    if (avisos.length) toast('Pelo cadastro do CNPJ: ' + avisos.join(' · ') + '.', 7000);
+  }
+  // preenche o formulário com o que foi apurado nas planilhas (só = true: apenas fornecedores e clientes)
+  function aplicarImportacao(silencioso, so) {
+    const res = S.importacao && S.importacao.res; if (!res) return;
+    const F = S.form, sg = res.sugestao;
+    if (so) {
+      F.fornecedorNormalPct = sg.fornecedorNormalPct; F.vendasPjNormalPct = sg.vendasPjNormalPct; F.vendasPjSimplesPct = sg.vendasPjSimplesPct;
+      salvar(); if (S.tela === 'form') renderForm(); return;
+    }
     F.modo = 'detalhado';
     F.faturamentoMensal = sg.faturamentoMensal; F.rbt12 = sg.rbt12;
     F.devolucoesPct = sg.devolucoesPct; F.exportacaoPct = sg.exportacaoPct;
@@ -662,11 +740,12 @@
     // empresa
     if (!F.empresaId && res.cnpjEmpresa) {
       let e = S.empresas.find(x => x.cnpj === res.cnpjEmpresa);
-      if (!e) { e = { id: uid(), nome: 'Empresa ' + fmtCnpj(res.cnpjEmpresa), cnpj: res.cnpjEmpresa, uf: F.uf, regimeAtual: F.regimeAtual, segmento: F.segmento }; S.empresas.push(e); toast('Empresa criada a partir do CNPJ das planilhas — edite o nome em Simulações.'); CN.consultar(res.cnpjEmpresa).then(r => { if (r.ok) { e.nome = r.nome || e.nome; if (r.uf) e.uf = r.uf; salvar(); if (S.tela === 'form') renderForm(); } }); }
+      if (!e) { e = { id: uid(), nome: 'Empresa ' + fmtCnpj(res.cnpjEmpresa), cnpj: res.cnpjEmpresa, uf: F.uf, regimeAtual: F.regimeAtual, segmento: '' }; S.empresas.push(e); if (!silencioso) toast('Empresa criada a partir do CNPJ das planilhas — edite o nome em Simulações.'); }
       F.empresaId = e.id;
     }
-    salvar(); renderForm(); toast('Dados das planilhas aplicados. Revise folha e margem (não vêm nas notas).', 5000);
-  };
+    if (res.cnpjEmpresa && !res._cadastroLido) { res._cadastroLido = true; completarCadastro(res.cnpjEmpresa); }
+    salvar(); renderForm(); if (!silencioso) toast('Dados das planilhas aplicados. Revise folha e margem (não vêm nas notas).', 5000);
+  }
 
   // ---------------- tela: resultado ----------------
   function renderResultado() {
