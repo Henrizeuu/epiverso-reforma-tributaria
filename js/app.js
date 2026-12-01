@@ -303,7 +303,7 @@
     const empSel = `<select id="f_emp" onchange="RT.setEmpresa(this.value)"><option value="">Selecionar empresa</option>${S.empresas.map(e => `<option value="${e.id}" ${e.id === F.empresaId ? 'selected' : ''}>${h(e.nome)} — ${h(fmtCnpj(e.cnpj))}</option>`).join('')}</select>`;
     const cat = catalogo();
     const atvs = F.atividades.map((a, i) => {
-      const arqK = a.servico ? ((cat.find(c => c.id === a.tipoId) || {}).arq || 'servicosGerais') : (P.segmentos[F.segmento] || {}).arq || 'varejoGeral';
+      const arqK = (cat.find(c => c.id === a.tipoId) || {}).arq || (a.servico ? 'servicosGerais' : ((P.segmentos[F.segmento] || {}).arq || 'varejoGeral'));
       const arq = P.arquetipos[arqK] || {};
       return `<div class="ativ"><div class="grid g5">
         <label class="campo" style="grid-column:span 2"><span class="rot">${i === 0 ? 'Atividade principal' : 'Atividade ' + (i + 1)} ${dica('atividades')}</span><select onchange="RT.setAtiv(${i},'tipoId',this.value)">${['Comércio', 'Indústria', 'Serviços', 'Suas atividades'].map(g => { const l = cat.filter(c => c.grupo === g); return l.length ? `<optgroup label="${g}">${l.map(c => `<option value="${c.id}" ${c.id === a.tipoId ? 'selected' : ''}>${h(c.nome)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
