@@ -203,6 +203,7 @@
   RT.ccSet = (k, v, re) => { ST[k] = v; if (k === 'escritorio') localStorage.setItem('rt_cc_escritorio', v); if (k === 'origem') { ST.arquivos = []; ST.linhas = []; } if (k === 'busca' || k === 'filtro') ST.pagina = 1; if (re) render(); };
   RT.ccAtiv = (k, on) => { ST.atividades = ST.atividades.filter(x => x !== k); if (on) ST.atividades.push(k); localStorage.setItem('rt_cc_atividades', JSON.stringify(ST.atividades)); };
   RT.ccAtivSeg = seg => { ST.atividades = CC.atividadesDoSegmento(seg); localStorage.setItem('rt_cc_atividades', JSON.stringify(ST.atividades)); render(); };
+  RT.ccAtivLimpar = () => { ST.atividades = []; localStorage.setItem('rt_cc_atividades', '[]'); render(); };
   RT.ccPag = d => { ST.pagina += d; render(); };
   RT.ccProcessar = () => { processar(); ST.etapa = 4; render(); RT.toast('Análise concluída.'); };
   RT.renderConsulta = render;
