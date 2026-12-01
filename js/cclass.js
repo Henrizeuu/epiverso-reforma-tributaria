@@ -89,7 +89,7 @@
     }
     if (/^3002/.test(ncm) && /vacin|soro|imunoglob|antiveneno|antiofid/i.test(descricao || '')) out.push({ cod: '200053', item: 'Soros e vacinas registrados na Anvisa', cond: 'Somente soros e vacinas', score: 0.8 });
     if (/^(0[1-9]|1\d|2[0-2])/.test(ncm)) out.push({ cod: '200047', item: 'Alimentos e bebidas fornecidos por bares e restaurantes (regime específico)', cond: 'Somente no fornecimento de alimentação por bares, restaurantes e similares', score: 0.5 });
-    if (/^27101[29]|^2711|^220710|^22072011|^3826/.test(ncm)) {
+    if (/^271012|^27101911|^27101921|^27101922|^2711|^22071010|^22072011|^3826/.test(ncm)) {
       ['620006', '620003', '620001', '620002'].forEach(c => out.push({ cod: c, item: 'Combustível sujeito à tributação monofásica (LC 214, art. 172)', cond: 'Conforme a posição na cadeia (produtor/importador, distribuidor, revendedor)', score: 0.5 }));
     }
     if (/^8703/.test(ncm)) out.push({ cod: '200015', item: 'Automóvel de passageiros de fabricação nacional', cond: 'Adquirido por taxista ou pessoa com deficiência/autismo', score: 0.5 });
@@ -105,6 +105,18 @@
     // se o item junta códigos de posições diferentes (ex.: "bebidas lácteas" de 0403 e 2202), é a descrição que qualifica, não o NCM
     if (!cods.length || new Set(cods.map(c => c.slice(0, 4))).size > 1) return false;
     return cods.some(c => ncm.startsWith(c));
+  }
+
+  // a descrição do produto contradiz o texto do item do anexo (o NCM é o mesmo, mas o produto não é o descrito na lei)
+  const sem = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  function contradiz(item, descricao, ncm) {
+    const it = sem(item), d = sem(descricao);
+    if (!d.trim()) return false;
+    if (/pao (comumente )?denominado pao frances|pao frances/.test(it) && (!/\bpa(o|es)\b|cacetinho|bisnaguinha/.test(d) || /pizza|bolo|torta|biscoit|\bbisc\b|mistura|torrad|sonho|wafer|panetone|chocotone|rosca/.test(d))) return true;
+    if (/frescas? ou refrigerad/.test(it) && /\bpassas?\b|\bsecas?\b|desidrat|cristaliz|\bcalda\b|conserva|doce de|geleia|compota/.test(d)) return true;
+    if (/sem adicao de acucar/.test(it) && /\bcalda\b|xarope|adocad|acucarad|cristaliz|\bdoces?\b|geleia|compota/.test(d)) return true;
+    if (/sementes e frutos oleaginosos/.test(it) && /^12/.test(ncm) && !/^120[1-7]/.test(ncm)) return true;
+    return false;
   }
 
   /* possibilidades(ncm, descricao, {atividades:[...], data, ean, nbs, zeroCandidatos}) */
@@ -137,6 +149,7 @@
       p.atividades = ATIV_DO_COD[p.cod] || [];
       p.restrito = p.atividades.map(a => ATIVIDADES[a].nome);
       p.aplicavel = ats.size ? p.atividades.some(a => ats.has(a)) : !RESTRITO.has(p.cod);
+      if (p.fonte !== 'regra' && contradiz(p.item, descricao, n)) { p.aplicavel = false; p.contradiz = true; }
     });
     out.sort((a, b) => (b.aplicavel - a.aplicavel) || (b.score - a.score) || (b.redIbs - a.redIbs));
     return out;
