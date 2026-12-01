@@ -133,21 +133,33 @@
   function composicaoFinal(F) {
     const ats = F.atividades;
     const tot = ats.reduce((s, a) => s + (+a.pct || 0), 0) || 100;
-    const wServ = ats.filter(a => a.servico).reduce((s, a) => s + (+a.pct || 0), 0) / tot;
-    const wMerc = 1 - wServ;
-    const out = [];
-    if (wMerc > 0) {
-      let linhas = F.composicao || [];
-      const somaL = linhas.reduce((s, l) => s + (+l.pctReceita || 0), 0) || 100;
-      // linhas "sem itens" (notas sem NCM) recebem a média do segmento
-      const segRed = (() => { const c = compSegmento(F.segmento); const t = c.reduce((s, x) => s + x.pctReceita, 0) || 1; return c.reduce((s, x) => s + x.pctReceita * x.reducaoPct, 0) / t; })();
-      for (const l of linhas) {
-        const red = (l.reducaoPct === null || l.reducaoPct === undefined || l.reducaoPct === '') ? segRed : +l.reducaoPct;
-        out.push({ descricao: l.descricao, pctReceita: (+l.pctReceita || 0) / somaL * 100 * wMerc, reducaoPct: red });
-      }
-      // restaurante: a atividade define a redução (40%) quando não há composição própria
-    }
     const cat = catalogo();
+    const out = [];
+    // bar/restaurante: regime específico com redução de 40% sobre toda a receita da atividade (LC 214/2025, art. 275)
+    const rest = ats.filter(a => !a.servico && a.restaurante);
+    for (const a of rest) out.push({ descricao: a.nome + ' — regime específico (redução de 40%)', pctReceita: (+a.pct || 0) / tot * 100, reducaoPct: 40 });
+    const merc = ats.filter(a => !a.servico && !a.restaurante);
+    const wMerc = merc.reduce((s, a) => s + (+a.pct || 0), 0) / tot;
+    if (wMerc > 0) {
+      const segDe = a => { const c = cat.find(x => x.id === a.tipoId); return (c && c.segmento) || F.segmento; };
+      const setores = [...new Set(merc.map(segDe))];
+      if (F.composicaoModo === 'segmento' && setores.length > 1) {
+        // cada atividade usa a composição típica do próprio setor
+        for (const a of merc) {
+          const seg = segDe(a), c = compSegmento(seg), t = c.reduce((s, x) => s + x.pctReceita, 0) || 1;
+          for (const l of c) out.push({ descricao: a.nome + ' — ' + l.descricao, pctReceita: l.pctReceita / t * (+a.pct || 0) / tot * 100, reducaoPct: l.reducaoPct });
+        }
+      } else {
+        const linhas = F.composicao || [];
+        const somaL = linhas.reduce((s, l) => s + (+l.pctReceita || 0), 0) || 100;
+        // linhas "sem itens" (notas sem NCM) recebem a média do segmento
+        const segRed = (() => { const c = compSegmento(F.segmento); const t = c.reduce((s, x) => s + x.pctReceita, 0) || 1; return c.reduce((s, x) => s + x.pctReceita * x.reducaoPct, 0) / t; })();
+        for (const l of linhas) {
+          const red = (l.reducaoPct === null || l.reducaoPct === undefined || l.reducaoPct === '') ? segRed : +l.reducaoPct;
+          out.push({ descricao: l.descricao, pctReceita: (+l.pctReceita || 0) / somaL * 100 * wMerc, reducaoPct: red });
+        }
+      }
+    }
     for (const a of ats.filter(x => x.servico)) {
       const c = cat.find(x => x.id === a.tipoId);
       const red = a.reducaoPct !== undefined && a.reducaoPct !== null && a.reducaoPct !== '' ? +a.reducaoPct : (c && c.red !== null && c.red !== undefined ? c.red : 0);
@@ -348,6 +360,7 @@
       ${F.metodoCredito === 'ncm' ? `<label class="campo" style="width:200px"><span class="rot pequeno">Redução média das compras %</span><input type="text" data-k="reducaoComprasPct" data-un="pct" value="${h(fmtN(F.reducaoComprasPct, 3))}" placeholder="da planilha"></label>` : ''}</div>
       <p class="pequeno muted">Aluguel, energia, software e serviços tomados geram crédito integral — são comprados com a alíquota cheia, mesmo quando as suas vendas têm redução.</p></div></div>
     <div class="card"><div class="cab"><h2>Composição da receita ${dica('composicao')}</h2><span class="tag">Redução média aplicada (IBS/CBS): ${fmtP(redMed, 3)}</span></div><div class="corpo">
+      ${F.atividades.length > 1 || F.atividades.some(x => x.restaurante) ? `<details style="margin-bottom:10px"><summary class="pequeno">Como a redução foi aplicada por atividade</summary><div class="scroll"><table><tr><th>Linha</th><th class="n">% da receita</th><th class="n">Redução</th></tr>${cf.map(x => `<tr><td>${h(x.descricao)}</td><td class="n">${fmtP(x.pctReceita, 2)}</td><td class="n">${fmtP(x.reducaoPct, 0)}</td></tr>`).join('')}</table></div><p class="pequeno muted">Bar/restaurante: redução de 40% do regime específico (LC 214/2025, art. 275). Com composição típica e atividades de setores diferentes, cada atividade usa a composição do próprio setor. Serviços usam a redução da própria atividade.</p></details>` : ''}
       <div class="grid g2"><label class="campo"><span class="rot">Segmento ${dica('segmento')}</span><select onchange="RT.aplicarSegmento(this.value)"><option value="">— selecione —</option>${Object.keys(P.segmentos).map(s => `<option ${s === F.segmento ? 'selected' : ''}>${h(s)}</option>`).join('')}</select></label>
       <label class="campo"><span class="rot">Origem da composição</span><div class="seg"><button class="${F.composicaoModo === 'segmento' ? 'on' : ''}" onclick="RT.setCompModo('segmento')">Típica do segmento</button><button class="${F.composicaoModo === 'ncm' ? 'on' : ''}" onclick="RT.setCompModo('ncm')" ${imp ? '' : 'disabled title="suba a planilha de itens"'}>Por NCM (planilha)</button><button class="${F.composicaoModo === 'manual' ? 'on' : ''}" onclick="RT.setCompModo('manual')">Manual</button></div></label></div>
       <div class="scroll" style="margin-top:8px;max-height:300px"><table><tr><th>Produto / categoria</th><th>NCM</th><th class="n">% da receita de mercadorias</th><th class="n">Redução IBS/CBS %</th><th></th></tr>
