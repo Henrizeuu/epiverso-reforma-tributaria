@@ -7,9 +7,11 @@
   P.versao = '2026.11.30-eng';
   P.anos = [2027, 2028, 2029, 2030, 2031, 2032, 2033];
 
-  // Alíquotas de referência (padrão do sistema: CBS 11,3% + IBS 18,5% em 2033)
+  // Alíquotas de referência. CBS: 11,3% calculada pelo TCU (out/2026) — o Senado fixa por resolução.
+  // Em 2027 e 2028 a CBS é a referência menos 0,1 p.p. e o IBS é 0,1% (0,05% estadual + 0,05% municipal) — EC 132/2023, art. 127.
+  // IBS pleno de 2033 (18,5%) é estimativa até a fixação das alíquotas de referência. Tudo editável nas premissas da simulação.
   P.aliquotasPadrao = {
-    2027: { cbs: 0.113, ibs: 0.001 }, 2028: { cbs: 0.113, ibs: 0.001 },
+    2027: { cbs: 0.112, ibs: 0.001 }, 2028: { cbs: 0.112, ibs: 0.001 },
     2029: { cbs: 0.113, ibs: 0.0185 }, 2030: { cbs: 0.113, ibs: 0.037 },
     2031: { cbs: 0.113, ibs: 0.0555 }, 2032: { cbs: 0.113, ibs: 0.074 },
     2033: { cbs: 0.113, ibs: 0.185 }
@@ -157,6 +159,8 @@
     { id: 'construcao', nome: 'Construção civil / empreitada (obra para terceiros — Anexo IV)', red: 0.5, anexo: 'IV', arq: 'construcaoCivil', pres: 'constrMaoObra' },
     { id: 'comunicacao', nome: 'Serviços de comunicação (telecom, SCM, TV por assinatura)', red: 0, anexo: 'III', arq: 'comunicacao', pres: 'servicos', icms: true },
     { id: 'ti', nome: 'Tecnologia da informação / software', red: 0, fatorR: true, arq: 'ti', pres: 'servicos' },
+    { id: 'hotel', nome: 'Hotelaria, parques de diversão e parques temáticos (regime específico — redução de 40%)', red: 0.4, arq: 'servicosGerais', pres: 'servicos' },
+    { id: 'turismo', nome: 'Agência de turismo — intermediação (regime específico — redução de 40%)', red: 0.4, arq: 'servicosGerais', pres: 'servicos' },
     { id: 'geral', nome: 'Demais serviços (beleza, manutenção, marketing…)', red: 0, arq: 'servicosGerais', pres: 'servicos' },
     { id: 'financeiro', nome: '⛔ Serviços financeiros / factoring (vedado ao Simples)', red: 0, vedaSN: true, arq: 'profissao', pres: 'servicos' },
     { id: 'maodeobra', nome: '⛔ Cessão / locação de mão de obra (vedado ao Simples)', red: 0, vedaSN: true, arq: 'servicosGerais', pres: 'servicos' },
@@ -255,6 +259,15 @@
     AC: { escopo: 'todas', base: 'fora', dispensaFornSN: false, difMin: 0, conferir: true, fonte: 'AC: antecipação nas compras de outra UF, com dispensa para o Simples com receita de até R$ 120 mil/ano (fontes secundárias) — confira.' },
     AP: { escopo: 'todas', base: 'fora', dispensaFornSN: false, difMin: 0, conferir: true, fonte: 'AP: antecipação total ou parcial pela lista de produtos do estado — confira se o produto está na lista.' }
   };
+  // Imposto Seletivo — alíquotas ad valorem de 2027 (MP 1.399/2026; LC 214, arts. 409 e seguintes). Incide uma vez, na
+  // fabricação/importação (quem só revende não recolhe). Prefixo de NCM → alíquota. Cigarros têm parcela específica
+  // (R$ por vintena sobre valor de referência) e não entram no cálculo automático — informe à mão.
+  P.isAliquotas2027 = [
+    ['22021000', 0.026, 'bebidas açucaradas'],
+    ['2203', 0.042, 'cervejas'],
+    ['2204', 0.08, 'vinhos'], ['2205', 0.08, 'vermutes'], ['2206', 0.08, 'outras bebidas fermentadas'],
+    ['2208', 0.16, 'bebidas destiladas (conferir a faixa da MP: de 16% a 24%)']
+  ];
   P.ufs = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
   P.aliquotaInternaIcms = { AC: 0.19, AL: 0.19, AP: 0.18, AM: 0.20, BA: 0.205, CE: 0.20, DF: 0.20, ES: 0.17, GO: 0.19, MA: 0.23, MT: 0.17, MS: 0.17, MG: 0.18, PA: 0.19, PB: 0.20, PR: 0.195, PE: 0.205, PI: 0.225, RJ: 0.22, RN: 0.20, RS: 0.17, RO: 0.195, RR: 0.20, SC: 0.17, SP: 0.18, SE: 0.20, TO: 0.20 };
 

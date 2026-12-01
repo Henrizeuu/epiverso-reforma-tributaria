@@ -96,6 +96,7 @@
     if (SUL_SUDESTE.has(ufO) && !SUL_SUDESTE.has(ufD)) return 0.07;
     return 0.12;
   }
+  const CFOP_PROD_IS = new Set('101 103 105 107 109 111 113 116 118 122 124 125 401 402'.split(' '));
   const aliqInternaUf = uf => (((G.RTParams || {}).aliquotaInternaIcms) || {})[uf] || null;
   const CSOSN = new Set(['101', '102', '103', '201', '202', '203', '300', '400', '500', '900']);
   function tribIcms(r) { let c = String(r.csosn || '').replace(/\D/g, ''); if (CSOSN.has(c)) return { sn: true, c }; if (c.length === 3) c = c.slice(1); return { sn: false, c }; }
@@ -145,7 +146,7 @@
     return {
       porClasse: {}, porCfop: {}, porMes: {}, porArquivo: {}, vendasNcm: {}, comprasNcm: {}, cclassCompras: {}, fornecedores: {}, clientes: {},
       canceladas: { qtd: 0, valor: 0, linhas: 0 }, naoRealizadas: { qtd: 0, valor: 0 }, ignoradas: { qtd: 0, valor: 0 },
-      icms: { vendasTributadas: 0, vendasST: 0, vendasOutras: 0, debitoAliq: 0, creditoCompras: 0, comprasST: 0, debitoNota: 0, debitoPerfil: 0, debitoModal: 0, debitoInterContrib: 0, debitoInterNaoContrib: 0, stInferido: 0, vendasInter: 0, comprasInter: 0, antecipacao: 0, antecipacaoImport: 0, antecItens: [], ufEmpresa: null, ncmPerfil: 0 },
+      icms: { vendasTributadas: 0, vendasST: 0, vendasOutras: 0, debitoAliq: 0, creditoCompras: 0, comprasST: 0, debitoNota: 0, debitoPerfil: 0, debitoModal: 0, debitoInterContrib: 0, debitoInterNaoContrib: 0, stInferido: 0, vendasInter: 0, comprasInter: 0, antecipacao: 0, antecipacaoImport: 0, antecItens: [], ufEmpresa: null, ncmPerfil: 0, isBase: 0, isValor: 0 },
       modelos: { nfce: o(), nfe: o() }, nomes: {}
     };
   }
@@ -350,6 +351,11 @@
         if (r.dest && r.dest.length === 14 && raiz(r.dest) !== empRaiz) add(acc.clientes, r.dest, r.v);
         // ICMS para apuração débito × crédito (regime normal)
         const t = tribIcms(r), I = acc.icms;
+        // Imposto Seletivo: só na venda de produção própria (CFOP x101, x401…) de produto sujeito
+        if (cl === 'venda' && CFOP_PROD_IS.has(String(r.cfop || '').slice(1)) && r.ncm) {
+          const a = ((G.RTParams || {}).isAliquotas2027 || []).find(([pre]) => r.ncm.startsWith(pre));
+          if (a) { I.isBase += r.v; I.isValor += r.v * a[1]; }
+        }
         const interna = !r.ufD || !ufEmp || r.ufD === ufEmp;
         if (cl === 'venda_exp') I.vendasOutras += r.v; // exportação: imune
         else if (cl === 'servico') { /* serviço: ISS */ }
@@ -496,6 +502,8 @@
       vendasPjSimplesPct: res.clientes.pjSimples / vendas * 100,
       icmsApuradoPct: Math.max(0, icmsDeb - icmsCred) / vendas * 100,
       antecipacaoIcmsPct: (res.acc.icms.antecipacao || 0) / vendas * 100,
+      receitaIsMensal: (res.acc.icms.isBase || 0) / (res.nMeses || 1),
+      aliquotaIsPct: res.acc.icms.isBase ? res.acc.icms.isValor / res.acc.icms.isBase * 100 : 0,
       reducaoComprasPct: res.composicao.reducaoComprasPct
     };
   }

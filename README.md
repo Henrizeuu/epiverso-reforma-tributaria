@@ -45,6 +45,9 @@ Informe primeiro o CNPJ do cliente: é por ele que o sistema separa vendas (emit
   - **Uma simulação de versão antiga da referência**, que aplicava o redutor do mix também ao crédito de fornecedores do Simples. As versões mais novas não aplicam.
 - O sistema é ferramenta de **projeção para planejamento**. Laudo, resultado, planilha e consulta trazem o aviso de limitações e responsabilidade: a regulamentação ainda está em curso, as alíquotas de 2027–2033 são de referência, a classificação deve ser confirmada item a item e o parecer é do profissional responsável.
 
+## Imposto Seletivo
+Alíquotas ad valorem de 2027 da MP 1.399/2026 em `P.isAliquotas2027` (bebidas açucaradas 2,6%, cervejas 4,2%, vinhos e fermentadas 8%, destilados 16% a conferir). O importador soma só as vendas de produção própria (CFOP x101, x401…) desses NCMs — quem revende não recolhe IS. Cigarros (parcela específica por vintena) ficam para preenchimento manual. O IS entra na base do IBS/CBS.
+
 ## ICMS pelas planilhas
 - **Vendas na UF:** alíquota efetiva que os fornecedores do regime normal da mesma UF praticam para o NCM (com redução de base). ST e isenção também são reconhecidas pelas compras do NCM. Sem compra do NCM, usa a alíquota padrão da UF (`P.aliquotaInternaIcms`, tabela mantida à mão).
 - **Vendas para outra UF:** destinatário com CNPJ paga a interestadual (12%; 7% do Sul/Sudeste, exceto ES, para N/NE/CO e ES; 4% para importados de origem 1, 2, 3 e 8 — Res. Senado 22/1989 e 13/2012). Destinatário com CPF: alíquota interna do destino (interestadual + DIFAL, EC 87/2015).

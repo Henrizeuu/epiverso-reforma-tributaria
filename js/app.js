@@ -66,7 +66,7 @@
     cargaHoje: 'Se você conhece a carga tributária mensal de hoje, informe — ela substitui a calculada como ponto de partida.',
     devol: 'Devoluções de venda ainda não deduzidas do faturamento informado. Reduzem a base dos tributos sobre a receita; folha e compras não mudam.',
     cpp: 'CPP + RAT + terceiros sobre a folha (Presumido/Real). Padrão 25,8% = 20% INSS patronal + 5,8% (média de RAT/FAP e terceiros). No Anexo IV do Simples a CPP por fora é 20%.',
-    is: 'Imposto Seletivo (produtos prejudiciais à saúde/ambiente: bebidas, tabaco, etc.). Incide em todos os regimes e entra na base do IBS/CBS.',
+    is: 'Imposto Seletivo (LC 214, arts. 409 e seguintes): bebidas alcoólicas e açucaradas, tabaco, veículos, extração mineral etc. Incide uma única vez, na fabricação, importação ou extração — o comércio que só revende NÃO recolhe IS. Preencha apenas se a empresa fabrica, importa ou extrai o produto. Entra na base do IBS/CBS.',
     exportacao: 'Vendas ao exterior: continuam no faturamento (IRPJ, CSLL e CPP incidem), mas são imunes a ICMS, ISS, IPI, CBS e IBS. Nas planilhas: CFOP 7xxx.',
     honorarios: 'Quanto o escritório cobra por mês em cada regime. Entram na recomendação (custo total = tributos + honorários).',
     aliquotas: 'Alíquotas de referência de CBS e IBS por ano. Padrão do sistema: CBS 11,3% e IBS 0,1% (2027–28), 1,85%, 3,7%, 5,55%, 7,4% e 18,5% em 2033. Você pode usar outra estimativa (ex.: 8,8% + 17,7% = 26,5%).',
@@ -853,6 +853,8 @@
     if (d2 === 64) return 'serv_financeiro';
     if (d4 === '6810') return 'serv_locacao';
     if (d4 === '6911') return 'serv_advocacia';
+    if (d2 === 55 || d4 === '9321') return 'serv_hotel';
+    if (d4 === '7911' || d4 === '7912') return 'serv_turismo';
     if (d4 === '6920' || d4 === '7111' || d4 === '7112' || d4 === '7119' || d4 === '7120' || d2 === 75) return 'serv_regul';
     if (d2 === 78) return 'serv_maodeobra';
     if (d2 === 85) return 'serv_educ';
@@ -943,6 +945,8 @@
     else if (!res._avisoSemCompras) { res._avisoSemCompras = true; toast('Os arquivos não têm notas de compra (entradas) deste CNPJ: compras, fornecedores e créditos ficaram pela média do setor. Suba também os XMLs ou a planilha de entradas.', 9000); }
     F.vendasPjNormalPct = sg.vendasPjNormalPct; F.vendasPjSimplesPct = sg.vendasPjSimplesPct;
     if (temCompras) recalcAntec(F);
+    // Imposto Seletivo: só produção própria de produto sujeito (quem revende não recolhe)
+    if (sg.receitaIsMensal > 0) { F.receitaIs = Math.round(sg.receitaIsMensal * 100) / 100; F.aliquotaIsPct = Math.round(sg.aliquotaIsPct * 100) / 100; }
     const temItens = res.arquivos.some(a => a.tipo === 'itens' || a.tipo === 'xml');
     if (temItens) aplicarComposicaoNcm();
     montarAtividades(res, !silencioso || !res._ativLida); res._ativLida = true;
@@ -1082,11 +1086,12 @@
   // ---------------- tela: ajuda ----------------
   function renderAjuda() {
     $('app').innerHTML = `<h1>Como funciona</h1><div class="card"><div class="corpo" style="line-height:1.6">
-    <h3>1. Planilhas</h3><p>Suba as planilhas exportadas (DFe — "Itens das notas" e/ou "Notas", NF-e e NFC-e, de vendas e de compras). O sistema: remove canceladas/denegadas e operações não realizadas; descobre o CNPJ da empresa; classifica cada item pelo CFOP (venda, devolução, transferência, remessa, bonificação, baixa de estoque, compra, serviço tomado); evita duplicar a mesma nota em planilhas diferentes; soma o faturamento por mês, o RBT12, compras, devoluções e exportações; identifica fornecedores do Simples (campo SN/SNA ou consulta de CNPJ) e clientes PJ; e classifica o mix de NCM com a redução da LC 214.</p>
+    <h3>1. Cliente e arquivos</h3><p>Comece pelo <b>CNPJ do cliente</b>: é por ele que o sistema separa vendas (emitidas pelo cliente) de compras (recebidas), e pelo cadastro público vêm nome, UF, regime, CNAE, segmento e atividade principal. Depois suba, na mesma leva, as planilhas DFe ("Itens das notas", de preferência, e/ou "Notas"), a planilha padrão do sistema ou os <b>XMLs de NF-e/NFC-e</b> soltos ou em .zip (inclusive zip dentro de zip). O sistema remove canceladas, denegadas e notas repetidas entre arquivos (a mesma nota em XML e em planilha conta uma vez), classifica cada item pelo CFOP, soma faturamento por mês, RBT12 (média de todos os meses), compras, devoluções e exportações, identifica fornecedores e clientes do Simples (pela nota ou pela base pública de CNPJ) e classifica o mix de NCM com a redução da LC 214 — pela tabela oficial de cClassTrib, com a evidência da descrição do produto e as atividades do segmento. Se os arquivos só tiverem vendas, compras e fornecedores ficam pela média do setor.</p>
+    <h3>ICMS e antecipação</h3><p>O ICMS do regime normal é estimado item a item: na UF, pela alíquota efetiva que os fornecedores do regime normal praticam no NCM (ST e isenção também pelas compras); para outra UF, 12%, 7% ou 4% (importados) para contribuinte e alíquota interna do destino com DIFAL (base dupla) para não contribuinte; crédito pelo ICMS destacado nas compras. A antecipação nas compras de outras UFs entra como custo só no Simples e segue a regra de cada UF (escopo, base por dentro ou por fora, dispensas), editável na simulação.</p>
     <h3>2. Regimes</h3><p><b>Simples Unificado</b>: DAS pela tabela do anexo e faixa do RBT12; a partilha de PIS/COFINS vira CBS em 2027 (e uma fatia de 0,1/9,1 vira IBS); ICMS/ISS do DAS caem 10% ao ano de 2029 a 2032 e viram IBS; em 2033 só IBS. A parcela de ICMS pode ser limitada ao ICMS efetivo (ST). <b>Simples Híbrido</b>: DAS sem as fatias de CBS/IBS + IBS/CBS por fora (débito − crédito). <b>Lucro Presumido</b>: IRPJ/CSLL por presunção + IBS/CBS por fora + ICMS/ISS/IPI na transição + CPP sobre a folha. <b>Lucro Real</b>: IRPJ/CSLL sobre margem + 5% de adições.</p>
     <h3>3. IBS/CBS por fora</h3><p>Débito = (receita líquida − exportações − ICMS/ISS que ainda existe no ano) × alíquota de referência × (1 − redução média do mix) + IS × alíquota. Crédito = compras × fornecedores fora do Simples × alíquota × (1 − 0,8 × redução do mix) + outras despesas × alíquota (integral) + compras do Simples × 8% × alíquota. Compras + despesas limitadas a 98% da receita. Crédito excedente é mostrado mas não abatido (ressarcimento).</p>
     <h3>4. Recomendação</h3><p>Compara o custo total (tributos + honorários) na média de 2030–2033 (regime pleno). Economia ≥ 5% = migrar; 1–5% = avaliar; &lt; 1% = empate técnico. Quando há clientes PJ fora do Simples, o sistema verifica se o crédito que eles ganham compensa a carga maior por fora do DAS.</p>
-    <h3>5. Validação</h3><p>O motor foi validado contra 94 simulações de referência (tabelas dos 5 anexos e 6 faixas, cada premissa isolada): os totais regime × ano batem dentro de 0,1% em ~94% dos casos (a maioria com diferença 0,000%); o restante são casos de borda (6ª faixa no Híbrido, indústria ZFM, exportação no Híbrido).</p>
+    <h3>5. Validação</h3><p>O motor é validado contra 94 simulações de referência (5 anexos, 6 faixas, cada premissa isolada e casos reais): 97,8% dos totais regime × ano dentro de 0,1%; o restante são casos de borda documentados (6ª faixa no Híbrido, indústria ZFM, exportação no Híbrido). A classificação NCM → redução é validada contra 16.303 itens classificados por referência (97,5% iguais); as divergências restantes seguem o texto oficial da LC 214 (fraldas, luvas de procedimento, GLP, coco ralado). Dentro do DAS (Simples Unificado) as reduções da LC 214 não se aplicam — só no Simples Híbrido e nos regimes regulares.</p>
     </div></div>`;
   }
 
