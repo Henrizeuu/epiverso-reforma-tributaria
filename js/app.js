@@ -79,13 +79,13 @@
   // ---------------- catálogo de atividades ----------------
   function catalogo() {
     const base = [
-      { id: 'comercio', nome: 'Comércio / revenda de mercadorias', anexo: 'I', presKey: 'comercio', servico: false, red: null },
-      { id: 'industria', nome: 'Indústria (fabricação própria)', anexo: 'II', presKey: 'industria', servico: false, red: null },
-      { id: 'restaurante', nome: 'Bar, restaurante ou lanchonete', anexo: 'I', presKey: 'comercio', servico: false, restaurante: true, red: 40, arq: 'restaurante' },
-      { id: 'combustivel', nome: 'Revenda de combustíveis', anexo: 'I', presKey: 'combustivel', servico: false, red: null }
+      { id: 'comercio', grupo: 'Comércio', nome: 'Comércio / revenda de mercadorias', anexo: 'I', presKey: 'comercio', servico: false, red: null },
+      { id: 'combustivel', grupo: 'Comércio', nome: 'Revenda de combustíveis', anexo: 'I', presKey: 'combustivel', servico: false, red: null },
+      { id: 'restaurante', grupo: 'Comércio', nome: 'Bar, restaurante ou lanchonete', anexo: 'I', presKey: 'comercio', servico: false, restaurante: true, red: 40, arq: 'restaurante' },
+      { id: 'industria', grupo: 'Indústria', nome: 'Indústria (fabricação própria)', anexo: 'II', presKey: 'industria', servico: false, red: null }
     ];
-    const serv = P.categoriasServico.filter(c => c.id !== 'restaurante').map(c => ({ id: 'serv_' + c.id, nome: c.nome, anexo: c.anexo || (c.fatorR ? 'V' : 'III'), presKey: c.pres, servico: true, fatorR: !!c.fatorR, vedada: !!c.vedaSN, red: c.red * 100, arq: c.arq }));
-    const cust = S.atividades.map(a => Object.assign({ custom: true }, a));
+    const serv = P.categoriasServico.filter(c => c.id !== 'restaurante').map(c => ({ id: 'serv_' + c.id, grupo: 'Serviços', nome: c.nome, anexo: c.anexo || (c.fatorR ? 'V' : 'III'), presKey: c.pres, servico: true, fatorR: !!c.fatorR, vedada: !!c.vedaSN, red: c.red * 100, arq: c.arq }));
+    const cust = S.atividades.map(a => Object.assign({ custom: true, grupo: 'Suas atividades' }, a));
     return base.concat(serv, cust);
   }
   RT.catalogo = catalogo;
@@ -286,7 +286,7 @@
       const arqK = a.servico ? ((cat.find(c => c.id === a.tipoId) || {}).arq || 'servicosGerais') : (P.segmentos[F.segmento] || {}).arq || 'varejoGeral';
       const arq = P.arquetipos[arqK] || {};
       return `<div class="ativ"><div class="grid g5">
-        <label class="campo" style="grid-column:span 2"><span class="rot">${i === 0 ? 'Atividade principal' : 'Atividade ' + (i + 1)} ${dica('atividades')}</span><select onchange="RT.setAtiv(${i},'tipoId',this.value)">${cat.map(c => `<option value="${c.id}" ${c.id === a.tipoId ? 'selected' : ''}>${h(c.nome)}${c.custom ? ' (sua)' : ''}</option>`).join('')}</select></label>
+        <label class="campo" style="grid-column:span 2"><span class="rot">${i === 0 ? 'Atividade principal' : 'Atividade ' + (i + 1)} ${dica('atividades')}</span><select onchange="RT.setAtiv(${i},'tipoId',this.value)">${['Comércio', 'Indústria', 'Serviços', 'Suas atividades'].map(g => { const l = cat.filter(c => c.grupo === g); return l.length ? `<optgroup label="${g}">${l.map(c => `<option value="${c.id}" ${c.id === a.tipoId ? 'selected' : ''}>${h(c.nome)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
         <label class="campo"><span class="rot">Anexo ${dica('anexo')}</span><select onchange="RT.setAtiv(${i},'anexo',this.value)">${['I', 'II', 'III', 'IV', 'V'].map(x => `<option ${x === a.anexo ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
         <label class="campo"><span class="rot">% da receita</span><input type="text" inputmode="decimal" value="${h(fmtN(a.pct, 4))}" ${i === 0 && F.atividades.length > 1 ? 'disabled title="calculado: 100 − as demais"' : ''} onchange="RT.setAtiv(${i},'pct',this.value)"></label>
         <label class="campo"><span class="rot">Margem (Lucro Real) ${dica('margem')}</span><input type="text" inputmode="decimal" value="${h(fmtN(a.margemPct, 4))}" onchange="RT.setAtiv(${i},'margemPct',this.value)"><span class="conv">média do setor: ${fmtP((arq.margem || 0) * 100, 1)}</span></label>
@@ -324,7 +324,7 @@
       ${campoR('faturamentoMensal', 'Faturamento médio mensal', { dica: 'fat', nota: F.faturamentoMensal ? '= ' + fmtR(F.faturamentoMensal * 12) + '/ano' : 'obrigatório' })}
       ${campoR('rbt12', 'Faturamento últimos 12 meses — RBT12', { dica: 'rbt12', placeholder: F.faturamentoMensal ? fmtN(F.faturamentoMensal * 12) : 'R$', nota: rbtNota(F) })}
     </div></div></div>
-    <div class="card"><div class="cab"><h2>Atividades e anexos</h2><button class="btn peq" onclick="RT.addAtiv()">＋ Adicionar atividade</button></div><div class="corpo">${atvs}
+    <div class="card"><div class="cab"><h2>Atividades e anexos</h2><button class="btn peq" onclick="RT.addAtiv()">＋ Adicionar atividade</button></div><div class="corpo">${ativInfoHtml(F)}${atvs}
       <p class="pequeno muted">A faixa do Simples é única (do RBT12 total); cada atividade usa a tabela e a partilha do próprio anexo — como na segregação do PGDAS-D. Para criar atividades próprias (anexo, presunção, redução, folha/margem/ICMS), use "Parâmetros e atividades".</p></div></div>
     <div class="card"><div class="cab"><h2>Clientes — quem toma crédito</h2></div><div class="corpo"><div class="grid g2">
       ${campoPct('vendasPjNormalPct', 'Vendas para empresas fora do Simples (PJ normal)', { dica: 'pjNormal', base: 'fat' })}
@@ -437,20 +437,23 @@
   };
   RT.resetForm = () => { if (!confirm('Limpar o formulário?')) return; const e = S.empresas.find(x => x.id === S.form.empresaId); S.form = novoForm(e); S.importacao = null; salvar(); renderForm(); };
   // atividades
-  RT.addAtiv = () => { const F = S.form; F.atividades.push({ uid: uid(), tipoId: 'serv_geral', nome: 'Demais serviços (beleza, manutenção, marketing…)', anexo: 'III', pct: 10, presKey: 'servicos', margemPct: 16, sujeitaFatorR: false, servico: true, restaurante: false, vedadaSimples: false, reducaoPct: null }); fecharPct(); salvar(); renderForm(); };
-  RT.remAtiv = i => { S.form.atividades.splice(i, 1); fecharPct(); salvar(); renderForm(); };
+  RT.addAtiv = () => { const F = S.form; F.ativManual = true; F.atividades.push({ uid: uid(), tipoId: 'serv_geral', nome: 'Demais serviços (beleza, manutenção, marketing…)', anexo: 'III', pct: 10, presKey: 'servicos', margemPct: 16, sujeitaFatorR: false, servico: true, restaurante: false, vedadaSimples: false, reducaoPct: null }); fecharPct(); salvar(); renderForm(); };
+  RT.remAtiv = i => { S.form.ativManual = true; S.form.atividades.splice(i, 1); fecharPct(); salvar(); renderForm(); };
   function fecharPct() { const a = S.form.atividades; if (a.length === 1) { a[0].pct = 100; return; } const outros = a.slice(1).reduce((s, x) => s + (+x.pct || 0), 0); a[0].pct = Math.max(0, 100 - outros); }
-  RT.setAtiv = (i, k, v) => {
-    const a = S.form.atividades[i];
-    if (k === 'tipoId') {
-      const c = catalogo().find(x => x.id === v); if (!c) return;
+  function aplicarTipo(a, v, i) {
+      const c = catalogo().find(x => x.id === v); if (!c) return false;
       Object.assign(a, { tipoId: v, nome: c.nome, anexo: c.anexo, presKey: c.presKey, servico: !!c.servico, restaurante: !!c.restaurante, vedadaSimples: !!c.vedada, sujeitaFatorR: !!c.fatorR, reducaoPct: null });
       const arq = P.arquetipos[c.arq || (c.servico ? 'servicosGerais' : ((P.segmentos[S.form.segmento] || {}).arq || 'varejoGeral'))];
       if (c.margem !== undefined && c.margem !== null) a.margemPct = c.margem; else if (arq) a.margemPct = arq.margem * 100;
       if (i === 0 && arq) { if (S.form.folhaOrigem !== 'informado' && S.form.folhaOrigem !== 'planilha') S.form.folhaPct = (c.folha ?? arq.folha * 100); if (S.form.icmsOrigem === 'media') S.form.icmsEfetivoPct = (c.icms ?? arq.icms * 100); }
       if (c.restaurante) { S.form.icmsSobreReceita = true; S.form.icmsEfetivoPct = (P.rdaPorUf[S.form.uf] || 0.032) * 100; S.form.segregarIcmsSt = false; if (!S.form.segmento || S.form.composicaoModo === 'segmento') aplicarSegmento('Bar / Restaurante / Lanchonete', true); }
       if (c.custom && c.red !== null && c.red !== undefined && !c.servico) { S.form.composicaoModo = 'manual'; S.form.composicao = [{ uid: uid(), descricao: c.nome, pctReceita: 100, reducaoPct: c.red }]; }
-    } else if (k === 'sujeitaFatorR') a[k] = !!v;
+      return true;
+  }
+  RT.setAtiv = (i, k, v) => {
+    const a = S.form.atividades[i]; S.form.ativManual = true;
+    if (k === 'tipoId') { if (!aplicarTipo(a, v, i)) return; }
+    else if (k === 'sujeitaFatorR') a[k] = !!v;
     else if (k === 'anexo') { a.anexo = v; if (!presOpcoes(v).includes(a.presKey)) a.presKey = presOpcoes(v)[0]; a.servico = ['III', 'IV', 'V'].includes(v) ? true : (a.tipoId === 'comercio' || a.tipoId === 'industria' || a.restaurante ? false : a.servico); }
     else if (k === 'presKey') a.presKey = v;
     else { a[k] = num(v); if (k === 'pct') fecharPct(); }
@@ -573,7 +576,7 @@
     const meses = res.meses;
     return `<div class="sucesso" style="margin-top:12px"><b>Planilhas analisadas</b> em ${(res.tempo || 0).toFixed(1)} s — empresa <b>${h(fmtCnpj(res.cnpjEmpresa))}</b> · ${res.nMeses} meses com vendas (${h(meses[0] || '')} a ${h(meses[meses.length - 1] || '')}).
       <div class="linha" style="margin-top:6px"><button class="btn peq" onclick="RT.aplicarImport()">↺ Reaplicar dados das planilhas</button><button class="btn peq" onclick="RT.consultarRegimes()">🔎 Consultar regime na base de CNPJ (${nFd + nCd} sem regime)</button><span id="cnpjProg" class="pequeno"></span></div>
-      <p class="pequeno" style="margin:6px 0 0">Preenchido automaticamente: faturamento, RBT12, devoluções, exportação, compras, despesas creditáveis, fornecedores fora/dentro do Simples, vendas para PJ fora/dentro do Simples e composição da receita por NCM. Folha, margem e ICMS efetivo não vêm nas notas — revise abaixo.</p></div>
+      <p class="pequeno" style="margin:6px 0 0">Preenchido automaticamente: faturamento, RBT12, devoluções, exportação, compras, despesas creditáveis, fornecedores fora/dentro do Simples, vendas para PJ fora/dentro do Simples, composição da receita por NCM e atividades (revenda, produção própria e serviço pelo CFOP; atividade principal pelo CNAE). Folha, margem e ICMS efetivo não vêm nas notas — revise abaixo.</p></div>
       <div class="linha" style="margin-top:10px"><label class="campo" style="width:260px"><span class="rot">Período base ${dica('competencia')}</span><select onchange="RT.reagregar('competencia',this.value)"><option value="">Média de todos os meses (${Object.keys(res.acc.porMes).filter(m => res.acc.porMes[m].vendas > 0).length})</option>${Object.keys(res.acc.porMes).filter(m => res.acc.porMes[m].vendas > 0).sort().reverse().map(m => `<option value="${m}" ${res.competencia === m ? 'selected' : ''}>Só a competência ${m}</option>`).join('')}</select></label>
       <label class="campo"><span class="rot">Compras consideradas ${dica('comprasMetodo')}</span><div class="seg"><button class="${res.comprasMetodo !== 'liquido' ? 'on' : ''}" onclick="RT.reagregar('comprasMetodo','padrao')">Padrão</button><button class="${res.comprasMetodo === 'liquido' ? 'on' : ''}" onclick="RT.reagregar('comprasMetodo','liquido')">Líquidas de devoluções</button></div></label></div>
       <div class="grid g4" style="margin-top:10px">
@@ -706,11 +709,11 @@
   RT.segmentoDoCnae = segmentoDoCnae;
   // nome, UF, regime e segmento da empresa pelo cadastro público do CNPJ
   async function completarCadastro(cnpj) {
-    let r; try { r = await CN.consultar(cnpj); } catch (e) { return; }
+    let r; try { r = await CN.consultar(cnpj, { completo: true }); } catch (e) { return; }
     if (!r || !r.ok) return;
     const F = S.form, e = S.empresas.find(x => x.cnpj === cnpj);
     const avisos = [];
-    if (e) { if (/^Empresa \d/.test(e.nome) && r.nome) e.nome = r.nome; if (r.uf && !e.ufConfirmada) { e.uf = r.uf; e.ufConfirmada = true; } }
+    if (e) { if (/^Empresa \d/.test(e.nome) && r.nome) e.nome = r.nome; if (r.uf && !e.ufConfirmada) { e.uf = r.uf; e.ufConfirmada = true; } e.cnae = r.cnae || ''; e.cnaeCod = r.cnaeCod || ''; e.cnaesSec = r.cnaesSec || []; }
     if (r.uf && F.uf !== r.uf) { F.uf = r.uf; avisos.push('UF ' + r.uf); }
     const seg = segmentoDoCnae(r.cnae);
     const segPadrao = !F.segmento || F.segmento === 'Outro / Loja em geral';
@@ -718,8 +721,102 @@
     if (r.simples || r.mei) { if (!/^simples/.test(F.regimeAtual)) { F.regimeAtual = 'simplesUnificado'; avisos.push('regime atual Simples Nacional'); } }
     else if (/^simples/.test(F.regimeAtual)) { F.regimeAtual = 'lucroPresumido'; avisos.push('regime atual: não optante pelo Simples — marcado Lucro Presumido, confira se é Real'); }
     if (e) e.regimeAtual = F.regimeAtual;
+    const res = S.importacao && S.importacao.res;
+    if (res && res.cnpjEmpresa === cnpj) { const m = montarAtividades(res, false); if (m) avisos.push('atividade principal ' + m); }
+    else if (!F.ativManual && F.atividades.length === 1 && F.atividades[0].tipoId === 'comercio') { const t = tipoDoCnae(r.cnaeCod, r.cnae); if (t && t !== 'comercio' && aplicarTipo(F.atividades[0], t, 0)) avisos.push('atividade principal ' + F.atividades[0].nome); }
     salvar(); if (S.tela === 'form') renderForm();
     if (avisos.length) toast('Pelo cadastro do CNPJ: ' + avisos.join(' · ') + '.', 7000);
+  }
+  // ---- atividades a partir do CNAE (cadastro) e do CFOP das notas de venda
+  const fmtCnae = c => { c = String(c || '').replace(/\D/g, ''); return c.length === 7 ? c.slice(0, 4) + '-' + c[4] + '/' + c.slice(5) : c; };
+  function tipoDoCnae(cod, desc) {
+    const c = String(cod || '').replace(/\D/g, ''), d2 = +c.slice(0, 2), d4 = c.slice(0, 4);
+    if (!c) { const t = String(desc || '').toLowerCase(); if (!t) return null; if (/restaurante|lanchonete|bares/.test(t)) return 'restaurante'; if (/combust/.test(t) && /com[ée]rcio/.test(t)) return 'combustivel'; if (/fabrica[çc][aã]o|confec[çc][aã]o/.test(t)) return 'industria'; if (/com[ée]rcio/.test(t)) return 'comercio'; return null; }
+    if (d2 === 56) return 'restaurante';
+    if (d4 === '4731' || d4 === '4732' || d4 === '4681') return 'combustivel';
+    if (d2 >= 45 && d2 <= 47) return 'comercio';
+    if (d2 >= 5 && d2 <= 33) return 'industria';
+    if (d4 === '4110') return 'serv_imobiliaria';
+    if (d2 >= 41 && d2 <= 43) return 'serv_construcao';
+    if (d4 === '4921' || d4 === '4922') return 'serv_transp';
+    if (d4 === '4930' || d4 === '4911' || d2 === 50 || d2 === 51 || d2 === 53) return 'serv_cargas';
+    if (d2 === 61) return 'serv_comunicacao';
+    if (d2 === 62 || d2 === 63) return 'serv_ti';
+    if (d2 === 64) return 'serv_financeiro';
+    if (d4 === '6810') return 'serv_locacao';
+    if (d4 === '6911') return 'serv_advocacia';
+    if (d4 === '6920' || d4 === '7111' || d4 === '7112' || d4 === '7119' || d4 === '7120' || d2 === 75) return 'serv_regul';
+    if (d2 === 78) return 'serv_maodeobra';
+    if (d2 === 85) return 'serv_educ';
+    if (d2 === 86) return 'serv_saude';
+    if (d2 === 90 || d2 === 91 || d4 === '5911' || d4 === '5912' || d4 === '5913' || d4 === '5914' || d4 === '5920') return 'serv_cultura';
+    return 'serv_geral';
+  }
+  RT.tipoDoCnae = tipoDoCnae;
+  // CFOP de saída (sem o 1º dígito): produção própria, revenda, serviço
+  const CFOP_PROD = new Set('101 103 105 107 109 111 113 116 118 122 124 125 401 402 651 654'.split(' '));
+  const CFOP_REV = new Set('102 104 106 108 110 112 114 115 117 119 120 123 403 405 652 653 655 656 667'.split(' '));
+  const CFOP_SERV = new Set(['933', '932']);
+  const CFOP_COM = new Set('301 302 303 304 305 306 307'.split(' ')), CFOP_TRANSP = new Set('351 352 353 354 355 356 357 359 360'.split(' '));
+  function receitaPorTipo(res) {
+    const o = { revenda: 0, producao: 0, servico: 0, transporte: 0, comunicacao: 0, outros: 0, semCfop: 0, total: 0 };
+    for (const x of Object.values((res.acc && res.acc.porCfop) || {})) {
+      if (!['venda', 'venda_exp', 'servico'].includes(x.classe)) continue;
+      const c = String(x.cfop || '').replace(/\D/g, ''), r = c.slice(1);
+      o.total += x.valor;
+      if (c.length !== 4) o.semCfop += x.valor;
+      else if (CFOP_PROD.has(r)) o.producao += x.valor;
+      else if (CFOP_REV.has(r)) o.revenda += x.valor;
+      else if (CFOP_TRANSP.has(r)) o.transporte += x.valor;
+      else if (CFOP_COM.has(r)) o.comunicacao += x.valor;
+      else if (CFOP_SERV.has(r) || x.classe === 'servico') o.servico += x.valor;
+      else o.outros += x.valor;
+    }
+    return o;
+  }
+  RT.receitaPorTipo = receitaPorTipo;
+  // monta as atividades do formulário; devolve o nome da principal (ou null se nada mudou)
+  function montarAtividades(res, forcar) {
+    const F = S.form; if (F.ativManual && !forcar) return null;
+    const e = S.empresas.find(x => x.cnpj === res.cnpjEmpresa) || {};
+    const cad = e.cnaeCod || e.cnae ? e : (CN.doCache(res.cnpjEmpresa) || {});
+    const tPri = tipoDoCnae(cad.cnaeCod, cad.cnae);
+    const tServ = (tPri && /^serv_/.test(tPri)) ? tPri : 'serv_geral';
+    const rt = receitaPorTipo(res), conhecida = rt.revenda + rt.producao + rt.servico + rt.transporte + rt.comunicacao;
+    let partes;
+    if (conhecida > 0 && conhecida >= 0.5 * rt.total) {
+      const tRev = tPri === 'restaurante' || tPri === 'combustivel' ? tPri : 'comercio';
+      const tProd = tPri === 'restaurante' ? 'restaurante' : 'industria';
+      const m = {};
+      [[tRev, rt.revenda], [tProd, rt.producao], [tServ, rt.servico], ['serv_cargas', rt.transporte], ['serv_comunicacao', rt.comunicacao]].forEach(([t, v]) => { if (v / conhecida >= 0.005) m[t] = (m[t] || 0) + v; });
+      const soma = Object.values(m).reduce((s, v) => s + v, 0) || 1;
+      partes = Object.entries(m).map(([t, v]) => [t, v / soma * 100]).sort((a, b) => b[1] - a[1]);
+    } else if (tPri) partes = [[tPri, 100]];
+    else return null;
+    const antes = F.atividades.map(a => a.tipoId + ':' + Math.round(a.pct * 100)).join('|');
+    const velhas = F.atividades;
+    F.atividades = partes.map(([t, pct], i) => {
+      const v = velhas.find(a => a.tipoId === t);
+      const a = v ? Object.assign({}, v) : { uid: uid(), margemPct: 0, presIrpjPct: null, presCsllPct: null, reducaoPct: null };
+      if (!v) aplicarTipo(a, t, i);
+      a.pct = Math.round(pct * 100) / 100;
+      return a;
+    });
+    fecharPct();
+    F.ativManual = false;
+    const depois = F.atividades.map(a => a.tipoId + ':' + Math.round(a.pct * 100)).join('|');
+    return antes !== depois ? F.atividades[0].nome : null;
+  }
+  function ativInfoHtml(F) {
+    const e = S.empresas.find(x => x.id === F.empresaId) || {};
+    const res = S.importacao && S.importacao.res;
+    const lin = [];
+    if (e.cnae) lin.push(`<b>CNAE principal (cadastro do CNPJ):</b> <span class="mono">${h(fmtCnae(e.cnaeCod))}</span> ${h(e.cnae)}${(e.cnaesSec || []).length ? `<br><b>Secundárias:</b> ${e.cnaesSec.slice(0, 8).map(x => `<span class="mono">${h(fmtCnae(x.cod))}</span> ${h(x.desc)}`).join(' · ')}${e.cnaesSec.length > 8 ? ' · …' : ''}` : ''}`);
+    if (res && res.cnpjEmpresa === e.cnpj) {
+      const rt = receitaPorTipo(res);
+      if (rt.total > 0) { const p = v => fmtP(v / rt.total * 100, 2); lin.push(`<b>Receita pelas notas (CFOP):</b> revenda ${p(rt.revenda)} · produção própria ${p(rt.producao)} · serviços ${p(rt.servico)}${rt.transporte ? ' · transporte ' + p(rt.transporte) : ''}${rt.comunicacao ? ' · comunicação ' + p(rt.comunicacao) : ''}${rt.outros + rt.semCfop > 0 ? ' · outros/sem CFOP ' + p(rt.outros + rt.semCfop) : ''}. Notas de serviço municipais (NFS-e) não vêm nestas planilhas.`); }
+    }
+    return lin.length ? `<p class="pequeno" style="margin:0 0 10px">${lin.join('<br>')}</p>` : '';
   }
   // preenche o formulário com o que foi apurado nas planilhas (só = true: apenas fornecedores e clientes)
   function aplicarImportacao(silencioso, so) {
@@ -734,9 +831,9 @@
     F.devolucoesPct = sg.devolucoesPct; F.exportacaoPct = sg.exportacaoPct;
     F.comprasPct = sg.comprasPct; F.outrasDespesasPct = sg.outrasDespesasPct; F.fornecedorNormalPct = sg.fornecedorNormalPct;
     F.vendasPjNormalPct = sg.vendasPjNormalPct; F.vendasPjSimplesPct = sg.vendasPjSimplesPct;
-    if (res.totais.servicos > 0 && res.totais.servicos < res.totais.vendas) { /* serviço misto: deixa atividades para o usuário */ }
     const temItens = res.arquivos.some(a => a.tipo === 'itens');
     if (temItens) aplicarComposicaoNcm();
+    montarAtividades(res, !silencioso || !res._ativLida); res._ativLida = true;
     // empresa
     if (!F.empresaId && res.cnpjEmpresa) {
       let e = S.empresas.find(x => x.cnpj === res.cnpjEmpresa);

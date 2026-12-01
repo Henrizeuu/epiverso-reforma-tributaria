@@ -26,25 +26,25 @@
     const r = await fetchJson('https://brasilapi.com.br/api/cnpj/v1/' + c);
     if (!r.dados) return r;
     const d = r.dados;
-    return { ok: true, fonte: 'BrasilAPI', nome: d.razao_social, uf: d.uf, simples: d.opcao_pelo_simples === true, mei: d.opcao_pelo_mei === true, cnae: d.cnae_fiscal_descricao, situacao: d.descricao_situacao_cadastral };
+    return { ok: true, fonte: 'BrasilAPI', nome: d.razao_social, uf: d.uf, simples: d.opcao_pelo_simples === true, mei: d.opcao_pelo_mei === true, cnae: d.cnae_fiscal_descricao, cnaeCod: d.cnae_fiscal ? String(d.cnae_fiscal).padStart(7, '0') : '', cnaesSec: (d.cnaes_secundarios || []).filter(x => x && +x.codigo).map(x => ({ cod: String(x.codigo).padStart(7, '0'), desc: x.descricao })), situacao: d.descricao_situacao_cadastral };
   }
   async function viaCnpjWs(c) {
     const r = await fetchJson('https://publica.cnpj.ws/cnpj/' + c);
     if (!r.dados) return r;
     const d = r.dados, s = d.simples || {};
-    return { ok: true, fonte: 'CNPJ.ws', nome: d.razao_social, uf: d.estabelecimento && d.estabelecimento.estado && d.estabelecimento.estado.sigla, simples: s.simples === 'Sim', mei: s.mei === 'Sim', cnae: d.estabelecimento && d.estabelecimento.atividade_principal && d.estabelecimento.atividade_principal.descricao };
+    return { ok: true, fonte: 'CNPJ.ws', nome: d.razao_social, uf: d.estabelecimento && d.estabelecimento.estado && d.estabelecimento.estado.sigla, simples: s.simples === 'Sim', mei: s.mei === 'Sim', cnae: d.estabelecimento && d.estabelecimento.atividade_principal && d.estabelecimento.atividade_principal.descricao, cnaeCod: String((d.estabelecimento && d.estabelecimento.atividade_principal && d.estabelecimento.atividade_principal.id) || '').replace(/\D/g, ''), cnaesSec: ((d.estabelecimento && d.estabelecimento.atividades_secundarias) || []).map(x => ({ cod: String(x.id || '').replace(/\D/g, ''), desc: x.descricao })) };
   }
   async function viaCnpja(c) {
     const r = await fetchJson('https://open.cnpja.com/office/' + c);
     if (!r.dados) return r;
     const d = r.dados, co = d.company || {};
-    return { ok: true, fonte: 'CNPJá', nome: co.name, uf: d.address && d.address.state, simples: !!(co.simples && co.simples.optant), mei: !!(co.simei && co.simei.optant), cnae: d.mainActivity && d.mainActivity.text };
+    return { ok: true, fonte: 'CNPJá', nome: co.name, uf: d.address && d.address.state, simples: !!(co.simples && co.simples.optant), mei: !!(co.simei && co.simei.optant), cnae: d.mainActivity && d.mainActivity.text, cnaeCod: d.mainActivity && d.mainActivity.id ? String(d.mainActivity.id).padStart(7, '0') : '', cnaesSec: (d.sideActivities || []).map(x => ({ cod: String(x.id).padStart(7, '0'), desc: x.text })) };
   }
 
-  async function consultar(cnpj, { forcar } = {}) {
+  async function consultar(cnpj, { forcar, completo } = {}) {
     const c = String(cnpj || '').replace(/\D/g, '').padStart(14, '0');
     if (c.length !== 14) return { ok: false, erro: 'CNPJ inválido' };
-    if (!forcar && cache[c]) return cache[c];
+    if (!forcar && cache[c] && !(completo && cache[c].cnaeCod === undefined)) return cache[c];
     for (const f of [viaBrasilApi, viaCnpjWs, viaCnpja]) {
       for (let tent = 0; tent < 2; tent++) {
         const r = await f(c);
