@@ -46,6 +46,10 @@
   async function lerXmls(files) {
     const linhas = [], dp = new DOMParser();
     const tag = (el, n) => { const x = el && el.getElementsByTagName(n)[0]; return x ? x.textContent : ''; };
+    // .zip com XMLs: abre e lê cada XML de dentro
+    const lista = [];
+    for (const f of files) { if (/\.zip$/i.test(f.name)) { for (const x of await G.RTXlsx.abrirZip(f)) lista.push({ name: f.name + '/' + x.nome, text: x.texto }); } else lista.push(f); }
+    files = lista;
     for (const f of files) {
       const doc = dp.parseFromString(await f.text(), 'text/xml');
       const inf = doc.getElementsByTagName('infNFe')[0]; if (!inf) continue;
@@ -115,7 +119,7 @@
     return `<div class="card"><div class="cab"><h2>Envio de arquivos</h2></div><div class="corpo">
       <label class="campo" style="max-width:520px"><span class="rot">Nome do escritório (responsável pela análise)</span><input type="text" value="${h(ST.escritorio)}" placeholder="Ex.: escritório, empresa ou nome do consultor" onchange="RT.ccSet('escritorio',this.value)"><span class="conv">Este nome constará no cabeçalho do relatório exportado.</span></label>
       <div class="linha" style="margin:14px 0 8px"><span class="rot pequeno"><b>Origem dos itens</b></span><div class="seg"><button class="${ST.origem === 'planilha' ? 'on' : ''}" onclick="RT.ccSet('origem','planilha',true)">Planilha de itens / DFe</button><button class="${ST.origem === 'xml' ? 'on' : ''}" onclick="RT.ccSet('origem','xml',true)">XMLs NF-e / NFC-e</button></div></div>
-      <div class="drop" id="ccDrop"><b>${ST.origem === 'xml' ? 'Arraste os XMLs de NF-e/NFC-e aqui' : 'Arraste a planilha de itens aqui'}</b> ou clique para selecionar<br><span class="muted pequeno">${ST.origem === 'xml' ? 'Arquivos .xml de NF-e (modelo 55) e NFC-e (65) — vários de uma vez.' : 'Planilha de itens (Código Prod, Descrição, NCM, EX), planilhas DFe "Itens das notas" ou a planilha padrão do sistema · .xlsx ou .csv'}</span><input type="file" id="ccArq" multiple accept="${ST.origem === 'xml' ? '.xml' : '.xlsx,.csv,.txt'}" style="display:none"></div>
+      <div class="drop" id="ccDrop"><b>${ST.origem === 'xml' ? 'Arraste os XMLs de NF-e/NFC-e aqui' : 'Arraste a planilha de itens aqui'}</b> ou clique para selecionar<br><span class="muted pequeno">${ST.origem === 'xml' ? 'Arquivos .xml de NF-e (modelo 55) e NFC-e (65) — vários de uma vez, soltos ou em .zip.' : 'Planilha de itens (Código Prod, Descrição, NCM, EX), planilhas DFe "Itens das notas" ou a planilha padrão do sistema · .xlsx ou .csv'}</span><input type="file" id="ccArq" multiple accept="${ST.origem === 'xml' ? '.xml,.zip' : '.xlsx,.csv,.txt'}" style="display:none"></div>
       ${ST.arquivos.length ? `<p class="pequeno">${ST.arquivos.length} arquivo(s) · ${ST.linhas.length.toLocaleString('pt-BR')} linha(s) válida(s) lida(s). Canceladas e linhas sem NCM de 8 dígitos são ignoradas.</p>` : ''}
       <div class="linha" style="margin-top:10px"><button class="btn" onclick="RT.ccTemplate()">Baixar template de itens</button><span class="esp"></span><button class="btn pri" ${ST.linhas.length ? '' : 'disabled'} onclick="RT.ccIr(2)">Avançar →</button></div>
       <details style="margin-top:10px"><summary class="pequeno">Regras da planilha de itens</summary><ol class="pequeno muted"><li>Um item por linha (Código Prod e Descrição).</li><li>NCM com exatamente 8 dígitos (ex.: 30049099).</li><li>EX (se houver) até 3 dígitos; senão, deixe em branco.</li><li>Sem pontos/traços/espaços em NCM e EX.</li><li>Mantenha a linha de cabeçalho. Colunas opcionais: CFOP, cClassTrib, CST IBS/CBS (para conferir o informado).</li></ol></details>

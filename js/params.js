@@ -233,6 +233,18 @@
 
   // ICMS por regime especial de alimentação (RDA) por UF — % sobre a receita
   P.rdaPorUf = { SP: 0.04, RJ: 0.03, MG: 0.03, ES: 0.032, RS: 0.035, PR: 0.032, SC: 0.032, BA: 0.04, PE: 0.0212, CE: 0.037, GO: 0.07, DF: 0.02, MT: 0.07, MS: 0.07, RN: 0.04, AL: 0.04, SE: 0.06, PI: 0.05, TO: 0.06, RO: 0.035, AC: 0.035, RR: 0.04, PA: 0.04, PB: 0.04, AM: 0.04, MA: 0.04, AP: 0.04 };
+  // Antecipação de ICMS do Simples nas compras de outras UFs para revenda (LC 123, art. 13, § 1º, XIII, "g"; STF, Tema 517).
+  // escopo: 'todas' | 'importados' (só as de 4%) | 'nao'; base: 'fora' (valor da operação × diferença) | 'dentro' (base dupla:
+  // valor sem o ICMS de origem ÷ (1 − alíquota interna)); dispensaFornSN: não cobra quando o fornecedor é do Simples;
+  // difMin: dispensa quando a diferença de alíquotas é igual ou menor que este valor. UFs sem regra conferida usam a regra geral.
+  P.antecipacaoPadrao = { escopo: 'todas', base: 'fora', dispensaFornSN: false, difMin: 0, conferir: true, fonte: 'Regra geral (LC 123, art. 13, § 1º, XIII, "g"). Regra desta UF ainda não conferida — veja o RICMS do estado.' };
+  P.antecipacaoUf = {
+    SC: { escopo: 'importados', base: 'fora', dispensaFornSN: true, difMin: 0, fonte: 'RICMS/SC, art. 60, § 37 (Lei 10.297/96, art. 36, § 6º): só nas entradas interestaduais a 4%, base = valor da operação; não se aplica quando o remetente é do Simples (Consulta COPAT 41/2022).' },
+    PR: { escopo: 'importados', base: 'fora', dispensaFornSN: true, difMin: 0, fonte: 'RICMS/PR: só nas aquisições interestaduais a 4%, fora da ST e de remetente do Simples; diferença carga interna − 4% (Consultas SEFA 124/2016 e 94/2022).' },
+    RS: { escopo: 'todas', base: 'fora', dispensaFornSN: false, difMin: 0.06, fonte: 'RICMS/RS, Livro I, art. 46, § 4º: dispensa quando a diferença entre a alíquota interna e a interestadual é de até 6%, inclusive para o Simples. Confira a base aplicável.' },
+    MG: { escopo: 'todas', base: 'dentro', dispensaFornSN: false, difMin: 0, fonte: 'RICMS/MG, art. 42, § 14 (Decreto 47.013/2016): todas as entradas interestaduais para comercialização, industrialização ou prestação de serviço, com cálculo por dentro e redução de base da operação interna (Consultas 119/2016 e 140/2018).' },
+    SP: { escopo: 'nao', base: 'fora', dispensaFornSN: false, difMin: 0, fonte: 'SP não exige antecipação nas compras para revenda do Simples (o diferencial é só em uso, consumo e ativo; Respostas à Consulta 25982/2022 e 29508/2024).' }
+  };
   P.ufs = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
   P.aliquotaInternaIcms = { AC: 0.19, AL: 0.19, AP: 0.18, AM: 0.20, BA: 0.205, CE: 0.20, DF: 0.20, ES: 0.17, GO: 0.19, MA: 0.23, MT: 0.17, MS: 0.17, MG: 0.18, PA: 0.19, PB: 0.20, PR: 0.195, PE: 0.205, PI: 0.225, RJ: 0.22, RN: 0.20, RS: 0.17, RO: 0.195, RR: 0.20, SC: 0.17, SP: 0.18, SE: 0.20, TO: 0.20 };
 

@@ -74,7 +74,31 @@
     comprasMetodo: 'Padrão: compras + devoluções de venda, sem abater devoluções de compra. Líquidas: compras − devoluções de compra (sem as devoluções de venda).',
     zfm: 'Indústria com industrialização incentivada na Zona Franca de Manaus mantém o Anexo II (com IPI) a partir de 2027.'
   };
-  const dica = k => D[k] ? `<span class="i" data-dica="${h(D[k])}">i</span>` : '';
+  const dica = k => D[k] ? `<span class="i" tabindex="0" data-dica="${h(D[k])}">i</span>` : '';
+  // balão de ajuda: flutua sobre a página e fica sempre dentro da janela
+  (function () {
+    if (typeof document === 'undefined') return;
+    let pop = null, alvo = null;
+    const mostrar = el => {
+      if (!pop) { pop = document.createElement('div'); pop.id = 'dicaPop'; document.body.appendChild(pop); }
+      alvo = el; pop.textContent = el.getAttribute('data-dica'); pop.style.display = 'block'; pop.style.left = '0px'; pop.style.top = '0px';
+      const r = el.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, m = 8;
+      pop.style.maxWidth = Math.min(340, W - 2 * m) + 'px';
+      const pw = pop.offsetWidth, ph = pop.offsetHeight;
+      let x, y;
+      if (r.right + 8 + pw <= W - m) { x = r.right + 8; y = r.top - 6; }          // à direita
+      else if (r.left - 8 - pw >= m) { x = r.left - 8 - pw; y = r.top - 6; }     // à esquerda
+      else { x = Math.max(m, Math.min(W - pw - m, r.left + r.width / 2 - pw / 2)); y = r.bottom + 8 + ph <= H - m ? r.bottom + 8 : r.top - ph - 8; } // embaixo/em cima
+      y = Math.max(m, Math.min(H - ph - m, y));
+      pop.style.left = x + 'px'; pop.style.top = y + 'px';
+    };
+    const esconder = () => { if (pop) pop.style.display = 'none'; alvo = null; };
+    document.addEventListener('mouseover', e => { const el = e.target.closest && e.target.closest('.i[data-dica]'); if (el) mostrar(el); else if (alvo) esconder(); });
+    document.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('.i[data-dica]'); if (el) mostrar(el); });
+    document.addEventListener('focusout', esconder);
+    document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('.i[data-dica]'); if (el) { e.preventDefault(); alvo === el && pop && pop.style.display === 'block' ? esconder() : mostrar(el); } });
+    window.addEventListener('scroll', esconder, true);
+  })();
   RT.dica = dica;
 
   // ---------------- catálogo de atividades ----------------
@@ -328,6 +352,7 @@
     <div class="linha"><h1 style="margin-right:10px">${F.id ? 'Editar simulação' : 'Nova simulação'}</h1><span class="esp"></span><button class="btn" onclick="RT.resetForm()">Limpar</button><button class="btn" onclick="RT.salvarSim()">Salvar</button><button class="btn pri" onclick="RT.ir('resultado')">Ver resultado completo →</button></div>
     <div class="info">A simulação sempre compara os 4 regimes até 2033 e mede a economia frente ao regime atual. Todos os campos aceitam qualquer valor (sem degraus) — em % ou em R$, e o sistema converte.</div>
     <div class="split"><div>
+    ${cnpjClienteHtml(F)}
     <div class="card"><div class="cab"><h2>Método de cálculo ${dica('metodo')}</h2></div><div class="corpo">
       <div class="seg"><button class="${F.modo === 'rapido' ? 'on' : ''}" onclick="RT.setF('modo','rapido',true)">⚡ Rápido (estimativas)</button><button class="${F.modo === 'detalhado' ? 'on' : ''}" onclick="RT.setF('modo','detalhado',true)">📄 Detalhado (planilhas)</button></div>
       <p class="muted pequeno">${F.modo === 'rapido' ? 'Estimativas por setor com valores padrão — todos editáveis nas seções abaixo.' : 'Suba as planilhas de notas/itens (NF-e, NFC-e). De preferência a de itens (produtos): ela traz CFOP e NCM. Funciona também só com a de notas.'}</p>
@@ -376,7 +401,7 @@
     </div></div></div>
     <div class="card"><div class="cab"><h2>Premissas avançadas</h2><span class="muted pequeno">Opcional — todas as premissas são editáveis.</span></div><div class="corpo"><div class="grid g3">
       ${campoPct('icmsEfetivoPct', 'ICMS efetivo sobre a receita de mercadorias (%)', { dica: 'icms', base: 'fat', max: 25, nota: `<span class="badge-src">${F.icmsOrigem === 'apurado' ? 'apurado débito × crédito' : F.icmsOrigem === 'informado' ? 'informado' : 'média do segmento ' + fmtP((arqSeg.icms || 0) * 100, 1)}</span>${imp && imp.sugestao ? ` <a href="#" onclick="RT.usarIcmsApurado();return false">usar apurado das planilhas (${fmtP(imp.sugestao.icmsApuradoPct, 2)})</a>` : ''}` })}
-      ${campoPct('antecipacaoIcmsPct', 'Antecipação de ICMS — compras de outras UFs (% da receita, só Simples)', { dica: 'antecipacao', base: 'fat', max: 10, nota: imp && imp.sugestao && imp.sugestao.antecipacaoIcmsPct !== undefined ? `<span class="badge-src">das planilhas: ${fmtP(imp.sugestao.antecipacaoIcmsPct, 2)}${imp.acc && imp.acc.icms && imp.acc.icms.antecipacao ? ' · importados (4%): ' + fmtP((imp.acc.icms.antecipacaoImport || 0) / imp.acc.icms.antecipacao * 100, 0) + ' do valor' : ''}</span>` : '' })}
+      ${campoPct('antecipacaoIcmsPct', 'Antecipação de ICMS — compras de outras UFs (% da receita, só Simples)', { dica: 'antecipacao', base: 'fat', max: 10, nota: antecNota(F, imp) })}
       ${campoPct('issEfetivoPct', 'ISS sobre a receita de serviços (%)', { dica: 'iss', max: 5, placeholder: '5 (teto)', vazio: 'vazio = 5%, o teto da LC 116/2003' })}
       ${campoPct('ipiPct', 'IPI sobre a produção (%)', { dica: 'ipi', max: 30 })}
       ${campoPct('devolucoesPct', 'Devoluções de venda (% da receita)', { dica: 'devol', base: 'fat', max: 30 })}
@@ -446,7 +471,7 @@
     });
   }
 
-  RT.setF = (k, v, rerender) => { S.form[k] = v; if (k === 'regimeAtual' && v !== 'simplesUnificado') { /* nada */ } salvar(); if (rerender) renderForm(); else renderMini(); };
+  RT.setF = (k, v, rerender) => { S.form[k] = v; if (k === 'uf') { if (recalcAntec(S.form)) rerender = true; } salvar(); if (rerender) renderForm(); else renderMini(); };
   RT.setEmpresa = id => { const e = S.empresas.find(x => x.id === id); S.form.empresaId = id || null; if (e) { S.form.uf = e.uf; S.form.regimeAtual = e.regimeAtual; if (e.segmento && (!S.form.segmento || S.form.composicaoModo === 'segmento')) aplicarSegmento(e.segmento, true); } salvar(); renderForm(); };
   RT.toggleMotivo = m => { const a = S.form.motivosImpeditivo; const i = a.indexOf(m); if (i >= 0) a.splice(i, 1); else a.push(m); salvar(); };
   RT.setHon = (r, v) => { S.form.honorarios[r] = num(v); salvar(); renderMini(); };
@@ -533,11 +558,57 @@
       <div class="linha" style="margin-top:10px"><button class="btn pri peq" onclick="RT.ir('resultado')">Resultado completo</button><button class="btn peq" onclick="RT.gerarLaudo(false)">Laudo</button><button class="btn peq" onclick="RT.gerarLaudo(true)">Relatório detalhado</button></div></div></div>`;
   }
   RT.renderMini = renderMini;
+  // ---- antecipação: regra da UF (editável) recalculada sobre as compras interestaduais lidas
+  const regraAntec = F => Object.assign(IMP.regraAntecipacao(F.uf), F.antecRegra || {});
+  function recalcAntec(F) {
+    const res = S.importacao && S.importacao.res; const it = res && res.acc && res.acc.icms && res.acc.icms.antecItens;
+    if (!it || !(res.totais.compras > 0)) return false;
+    const c = IMP.calcAntecipacao(it, regraAntec(F)); F.antecipacaoIcmsPct = Math.round(c.total / (res.totais.vendas || 1) * 100 * 1000) / 1000; res._antec = c;
+    return true;
+  }
+  function antecNota(F, imp) {
+    const g = regraAntec(F), sel = (k, ops) => `<select class="mini" onchange="RT.setAntecRegra('${k}',this.value)">${ops.map(([v, t]) => `<option value="${v}" ${String(g[k]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    const res = S.importacao && S.importacao.res, c = res && res._antec;
+    return `<span class="badge-src">regra ${h(F.uf)}${g.conferir && !F.antecRegra ? ' (geral — conferir)' : ''}</span> <span class="pequeno">${h(g.fonte || '')}</span>
+      <div class="linha pequeno" style="margin-top:4px;gap:6px">${sel('escopo', [['todas', 'todas as compras de outra UF'], ['importados', 'só importados (4%)'], ['nao', 'não cobra']])}${sel('base', [['fora', 'base por fora'], ['dentro', 'por dentro (base dupla)']])}${sel('dispensaFornSN', [['false', 'cobra de fornecedor do Simples'], ['true', 'dispensa fornecedor do Simples']])}${sel('difMin', [['0', 'sem limite'], ['0.06', 'dispensa se diferença ≤ 6%']])}${F.antecRegra ? '<a href="#" onclick="RT.setAntecRegra(null);return false">voltar à regra da UF</a>' : ''}</div>
+      ${c ? `<span class="conv">calculado sobre ${fmtR(c.base / (res.nMeses || 1))}/mês de compras interestaduais elegíveis${c.total ? ' · importados (4%): ' + fmtP(c.imp / c.total * 100, 0) + ' do valor' : ''}</span>` : ''}`;
+  }
+  RT.setAntecRegra = (k, v) => {
+    const F = S.form;
+    if (k === null) F.antecRegra = null;
+    else { F.antecRegra = F.antecRegra || {}; F.antecRegra[k] = k === 'dispensaFornSN' ? v === 'true' : k === 'difMin' ? +v : v; }
+    recalcAntec(F); salvar(); renderForm();
+  };
+  // ---- CNPJ do cliente (primeiro campo da simulação)
+  const cnpjOk = c => {
+    c = String(c || '').replace(/\D/g, ''); if (c.length !== 14 || /^(\d)\1+$/.test(c)) return false;
+    const dv = n => { let s = 0, p = n - 7; for (let i = 0; i < n; i++) { s += +c[i] * p--; if (p < 2) p = 9; } const r = s % 11; return r < 2 ? 0 : 11 - r; };
+    return dv(12) === +c[12] && dv(13) === +c[13];
+  };
+  function cnpjClienteHtml(F) {
+    const e = S.empresas.find(x => x.id === F.empresaId);
+    return `<div class="card"><div class="cab"><h2>Cliente</h2></div><div class="corpo"><div class="grid g3">
+      <label class="campo"><span class="rot">CNPJ do cliente</span><input type="text" id="f_cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" value="${h(e ? fmtCnpj(e.cnpj) : '')}" onchange="RT.setCnpjCliente(this.value)"><span class="conv">obrigatório para ler as notas: identifica o que é venda e o que é compra</span></label>
+      <div class="campo" style="grid-column:span 2"><span class="rot">Cadastro</span><div class="pequeno" style="padding-top:8px">${e ? `<b>${h(e.nome)}</b> · ${h(e.uf || F.uf)}${e.cnae ? ' · CNAE ' + h(fmtCnae(e.cnaeCod)) + ' ' + h(e.cnae) : ''}` : '<span class="muted">Digite o CNPJ: nome, UF, regime, segmento e atividade principal vêm do cadastro público.</span>'}</div></div>
+    </div></div></div>`;
+  }
+  RT.setCnpjCliente = v => {
+    const c = String(v || '').replace(/\D/g, '');
+    if (!c) { S.form.empresaId = null; salvar(); renderForm(); return; }
+    if (!cnpjOk(c)) { toast('CNPJ inválido — confira os dígitos.', 5000); return; }
+    let e = S.empresas.find(x => x.cnpj === c);
+    if (!e) { e = { id: uid(), nome: 'Empresa ' + fmtCnpj(c), cnpj: c, uf: S.form.uf, regimeAtual: S.form.regimeAtual, segmento: '' }; S.empresas.push(e); }
+    if (S.importacao && S.importacao.res && S.importacao.res.cnpjEmpresa !== c) S.importacao = null;
+    RT.setEmpresa(e.id);
+    completarCadastro(c);
+  };
 
   // ---------------- importação de planilhas ----------------
   function painelImport() {
     const I = S.importacao;
-    let html = `<div class="drop" id="drop"><b>Arraste as planilhas aqui</b> ou clique para escolher<br><span class="muted pequeno">.xlsx ou .csv — "Itens das notas" (preferencial: CFOP + NCM) e/ou "Notas" (NF-e e NFC-e), de vendas e de compras, na mesma leva. Canceladas são removidas automaticamente.</span><input type="file" id="arqs" multiple accept=".xlsx,.csv,.txt" style="display:none"></div>`;
+    const empI = S.empresas.find(e => e.id === S.form.empresaId);
+    if (!empI) return `<div class="aviso">Informe o <b>CNPJ do cliente</b> no início da página antes de subir as notas — é por ele que o sistema separa vendas (emitidas pelo cliente) de compras (recebidas pelo cliente).</div>`;
+    let html = `<div class="drop" id="drop"><b>Arraste as planilhas ou os XMLs aqui</b> ou clique para escolher<br><span class="muted pequeno">Planilhas .xlsx/.csv ("Itens das notas", de preferência, e/ou "Notas") ou XMLs de NF-e/NFC-e — soltos ou em .zip (inclusive zip dentro de zip). Mande vendas <b>e</b> compras na mesma leva. Canceladas e notas repetidas entre arquivos são removidas. Notas de ${h(fmtCnpj(empI.cnpj))}.</span><input type="file" id="arqs" multiple accept=".xlsx,.csv,.txt,.xml,.zip" style="display:none"></div>`;
     html += `<div class="linha" style="margin-top:8px"><button class="btn peq" onclick="RT.modeloPadrao()">Baixar planilha padrão (modelo)</button>${I && I.res ? '<button class="btn peq" onclick="RT.exportarPadrao()">Exportar estes dados na planilha padrão</button>' : ''}<span class="pequeno muted">Para empresas de estados que não exportam as planilhas de DFe neste formato: preencha a planilha padrão (uma linha por item de nota) e suba aqui.</span></div>`;
     if (I && I.carregando) html += `<div style="margin-top:10px" id="impProg">${I.msg || 'Lendo…'}<div class="prog"><i style="width:${(I.prog || 0) * 100}%"></i></div></div>`;
     if (I && I.res) html += resumoImportHtml(I.res);
@@ -556,7 +627,8 @@
     if (!files.length) return;
     if (!('DecompressionStream' in window)) { toast('Este navegador não suporta leitura de XLSX. Use Chrome/Edge atualizados.'); return; }
     const emp = S.empresas.find(e => e.id === S.form.empresaId);
-    S.importacao = { carregando: true, prog: 0, msg: 'Lendo planilhas…', files };
+    if (!emp) { toast('Informe primeiro o CNPJ do cliente, no início da página.', 6000); const c = $('f_cnpj'); if (c) c.focus(); return; }
+    S.importacao = { carregando: true, prog: 0, msg: 'Lendo arquivos…', files };
     renderForm();
     const t0 = performance.now();
     try {
@@ -565,6 +637,13 @@
         onProgress: (i, n, p, nome) => { const el = $('impProg'); if (el) el.innerHTML = `Lendo ${i + 1}/${n}: ${h(nome)} — ${Math.round(p * 100)}%<div class="prog"><i style="width:${((i + p) / n) * 100}%"></i></div>`; }
       });
       res.tempo = (performance.now() - t0) / 1000;
+      const doCliente = res.raw.itensRows.some(r => r.emit === emp.cnpj || r.dest === emp.cnpj) || res.raw.notasRows.some(r => r.emit === emp.cnpj || r.dest === emp.cnpj);
+      if (!doCliente) {
+        const outro = Object.entries(res.raw.contEmit).sort((a, b) => b[1] - a[1])[0];
+        S.importacao = null; renderForm();
+        toast(`Nenhuma nota destes arquivos é do CNPJ ${fmtCnpj(emp.cnpj)}${outro ? ` — o emitente mais frequente é ${fmtCnpj(outro[0])}` : ''}. Confira o CNPJ do cliente.`, 10000);
+        return;
+      }
       S.importacao = { res, files };
       aplicarImportacao(true);
       toast(`Planilhas lidas em ${res.tempo.toFixed(1)} s — campos preenchidos com os dados apurados.`, 5000);
@@ -615,7 +694,7 @@
       </div>
       <h3>Arquivos — o que é venda e o que é compra</h3>
       <table><tr><th>Arquivo</th><th>Tipo</th><th class="n">Linhas</th><th class="n">Canceladas</th><th class="n">Duplicadas</th><th>Papel identificado</th></tr>
-      ${res.arquivos.map((a, i) => { const pap = papelArquivo(res, i); return `<tr><td>${h(a.nome)}${a.erro ? `<br><span class="erro">${h(a.erro)}</span>` : ''}</td><td>${a.tipo === 'itens' ? 'Itens (CFOP/NCM)' : a.tipo === 'notas' ? 'Notas (resumo)' : 'não reconhecido'}</td><td class="n">${fmtN(a.linhas, 0)}</td><td class="n">${fmtN(a.canceladas, 0)}</td><td class="n">${fmtN(a.duplicadas, 0)}</td><td>${pap}</td></tr>`; }).join('')}</table>
+      ${res.arquivos.map((a, i) => { const pap = papelArquivo(res, i); return `<tr><td>${h(a.nome)}${a.erro ? `<br><span class="erro">${h(a.erro)}</span>` : ''}</td><td>${a.tipo === 'itens' ? 'Itens (CFOP/NCM)' : a.tipo === 'notas' ? 'Notas (resumo)' : a.tipo === 'xml' ? 'XML NF-e/NFC-e (' + fmtN(a.xmls || 0, 0) + ' notas)' + (a.aviso ? `<br><span class="erro">${h(a.aviso)}</span>` : '') : 'não reconhecido'}</td><td class="n">${fmtN(a.linhas, 0)}</td><td class="n">${fmtN(a.canceladas, 0)}</td><td class="n">${fmtN(a.duplicadas, 0)}</td><td>${pap}</td></tr>`; }).join('')}</table>
       <h3>Classificação (por CFOP nos itens; por emitente/destinatário nas notas)</h3>
       <table><tr><th>Classe</th><th class="n">Valor</th><th class="n">Linhas</th><th>Tratamento</th></tr>${classes.map(([k, x]) => `<tr><td>${h(x.rotulo)}</td><td class="n">${fmtR(x.valor)}</td><td class="n">${fmtN(x.qtd, 0)}</td><td>${incl(k)}</td></tr>`).join('')}</table>
       <details style="margin-top:6px"><summary class="pequeno">Ver por CFOP (${cfops.length})</summary><div class="scroll"><table><tr><th>CFOP</th><th>Classe</th><th class="n">Valor</th><th class="n">Linhas</th></tr>${cfops.map(c => `<tr><td>${h(c.cfop)}</td><td>${h(c.rotulo)}</td><td class="n">${fmtR(c.valor)}</td><td class="n">${fmtN(c.qtd, 0)}</td></tr>`).join('')}</table></div></details>
@@ -859,10 +938,12 @@
     F.modo = 'detalhado';
     F.faturamentoMensal = sg.faturamentoMensal; F.rbt12 = sg.rbt12;
     F.devolucoesPct = sg.devolucoesPct; F.exportacaoPct = sg.exportacaoPct;
-    F.comprasPct = sg.comprasPct; F.outrasDespesasPct = sg.outrasDespesasPct; F.fornecedorNormalPct = sg.fornecedorNormalPct;
+    const temCompras = (res.totais.compras || 0) > 0;
+    if (temCompras) { F.comprasPct = sg.comprasPct; F.outrasDespesasPct = sg.outrasDespesasPct; F.fornecedorNormalPct = sg.fornecedorNormalPct; }
+    else if (!res._avisoSemCompras) { res._avisoSemCompras = true; toast('Os arquivos não têm notas de compra (entradas) deste CNPJ: compras, fornecedores e créditos ficaram pela média do setor. Suba também os XMLs ou a planilha de entradas.', 9000); }
     F.vendasPjNormalPct = sg.vendasPjNormalPct; F.vendasPjSimplesPct = sg.vendasPjSimplesPct;
-    if (sg.antecipacaoIcmsPct !== undefined) F.antecipacaoIcmsPct = Math.round(sg.antecipacaoIcmsPct * 1000) / 1000;
-    const temItens = res.arquivos.some(a => a.tipo === 'itens');
+    if (temCompras) recalcAntec(F);
+    const temItens = res.arquivos.some(a => a.tipo === 'itens' || a.tipo === 'xml');
     if (temItens) aplicarComposicaoNcm();
     montarAtividades(res, !silencioso || !res._ativLida); res._ativLida = true;
     // empresa

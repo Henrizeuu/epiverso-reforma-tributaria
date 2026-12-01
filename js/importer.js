@@ -124,16 +124,74 @@
     return out;
   }
 
+  // itens: [valor, alíq. interestadual, alíq. interna, fornecedor do Simples (1/0)]
+  function calcAntecipacao(itens, regra) {
+    const g = Object.assign({ escopo: 'todas', base: 'fora', dispensaFornSN: false, difMin: 0 }, regra || {});
+    let total = 0, imp = 0, base = 0;
+    if (g.escopo === 'nao') return { total, imp, base };
+    for (const [v, ae, ai, sn] of itens || []) {
+      if (g.escopo === 'importados' && ae > 0.0401) continue;
+      if (g.dispensaFornSN && sn) continue;
+      const dif = ai - ae; if (dif <= (g.difMin || 0) + 1e-9) continue;
+      const val = g.base === 'dentro' ? Math.max(0, v * (1 - ae) / (1 - ai) * ai - v * ae) : v * dif;
+      total += val; base += v; if (ae <= 0.0401) imp += val;
+    }
+    return { total, imp, base };
+  }
+  const regraAntecipacao = uf => { const P = G.RTParams || {}, r = (P.antecipacaoUf || {})[uf]; return Object.assign({}, P.antecipacaoPadrao || {}, r || {}, r ? { conferir: false } : {}, { uf }); };
+
   function novoAcc() {
     const o = () => ({ total: 0, qtd: 0 });
     return {
       porClasse: {}, porCfop: {}, porMes: {}, porArquivo: {}, vendasNcm: {}, comprasNcm: {}, cclassCompras: {}, fornecedores: {}, clientes: {},
       canceladas: { qtd: 0, valor: 0, linhas: 0 }, naoRealizadas: { qtd: 0, valor: 0 }, ignoradas: { qtd: 0, valor: 0 },
-      icms: { vendasTributadas: 0, vendasST: 0, vendasOutras: 0, debitoAliq: 0, creditoCompras: 0, comprasST: 0, debitoNota: 0, debitoPerfil: 0, debitoModal: 0, debitoInterContrib: 0, debitoInterNaoContrib: 0, stInferido: 0, vendasInter: 0, comprasInter: 0, antecipacao: 0, antecipacaoImport: 0, ufEmpresa: null, ncmPerfil: 0 },
+      icms: { vendasTributadas: 0, vendasST: 0, vendasOutras: 0, debitoAliq: 0, creditoCompras: 0, comprasST: 0, debitoNota: 0, debitoPerfil: 0, debitoModal: 0, debitoInterContrib: 0, debitoInterNaoContrib: 0, stInferido: 0, vendasInter: 0, comprasInter: 0, antecipacao: 0, antecipacaoImport: 0, antecItens: [], ufEmpresa: null, ncmPerfil: 0 },
       modelos: { nfce: o(), nfe: o() }, nomes: {}
     };
   }
   function add(map, k, v, extra) { const x = map[k] || (map[k] = Object.assign({ valor: 0, qtd: 0 }, extra || {})); x.valor += v; x.qtd++; return x; }
+
+  // ---- XML de NF-e / NFC-e (nfeProc) e eventos de cancelamento (procEventoNFe)
+  const xdec = s => (G.RTXlsx && G.RTXlsx.dec) ? G.RTXlsx.dec(s) : s;
+  const xtag = (b, t) => { const m = b && b.match(new RegExp('<' + t + '>([^<]*)</' + t + '>')); return m ? xdec(m[1]) : ''; };
+  const xgrp = (b, t) => { const m = b && b.match(new RegExp('<' + t + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + t + '>')); return m ? m[1] : ''; };
+  function lerXmlNfe(txt, fi, ctx) {
+    if (/<procEventoNFe|<evento[\s>]/.test(txt) && !/<infNFe/.test(txt)) {
+      if (xtag(txt, 'tpEvento') === '110111') { const ch = xtag(txt, 'chNFe'); if (ch) ctx.canceladas.add(ch); }
+      return 0;
+    }
+    const inf = xgrp(txt, 'infNFe'); if (!inf) return 0;
+    const idm = txt.match(/<infNFe[^>]*Id="NFe(\d{44})"/); const chave = idm ? idm[1] : xtag(txt, 'chNFe');
+    const ide = xgrp(inf, 'ide'), emitB = xgrp(inf, 'emit'), destB = xgrp(inf, 'dest');
+    const cStat = xtag(xgrp(txt, 'protNFe'), 'cStat');
+    const sit = !cStat || cStat === '100' || cStat === '150' ? 'Autorizado' : 'Cancelado';
+    const emit = so(xtag(emitB, 'CNPJ') || xtag(emitB, 'CPF')), dest = so(xtag(destB, 'CNPJ') || xtag(destB, 'CPF'));
+    const crt = xtag(emitB, 'CRT');
+    const ufE = xtag(xgrp(emitB, 'enderEmit'), 'UF').toUpperCase(), ufD = (xtag(xgrp(destB, 'enderDest'), 'UF') || '').toUpperCase();
+    const dh = xtag(ide, 'dhEmi') || xtag(ide, 'dEmi'), mes = (dh.match(/^(\d{4})-(\d{2})/) || []).slice(1).join('-') || '????-??';
+    const tipo = xtag(ide, 'tpNF') === '0' ? 'E' : 'S', mod = xtag(ide, 'mod') || chave.slice(20, 22);
+    let n = 0;
+    const re = /<det\s+nItem="(\d+)"[^>]*>([\s\S]*?)<\/det>/g; let m;
+    while ((m = re.exec(inf))) {
+      const k = chave + '|' + m[1]; if (ctx.vistos.has(k)) { ctx.dup++; continue; } ctx.vistos.add(k);
+      const d = m[2], pr = xgrp(d, 'prod'), imp = xgrp(d, 'imposto');
+      const icG = xgrp(imp, 'ICMS'), ic = (icG.match(/<ICMS\w*>([\s\S]*?)<\/ICMS\w*>/) || [])[1] || icG;
+      const ib = xgrp(imp, 'IBSCBS');
+      const r = {
+        a: fi, chave, tipo, sit, mes, sn: crt === '1' || crt === '2' || crt === '4' ? '1' : (crt ? '0' : undefined), emit, dest,
+        ncm: so(xtag(pr, 'NCM')), desc: xtag(pr, 'xProd'), cfop: so(xtag(pr, 'CFOP')),
+        v: num(xtag(pr, 'vProd')) - num(xtag(pr, 'vDesc')) + num(xtag(pr, 'vFrete')) + num(xtag(pr, 'vSeg')) + num(xtag(pr, 'vOutro')),
+        icms: num(xtag(ic, 'vICMS')), pIcms: num(xtag(ic, 'pICMS')), csosn: xtag(ic, 'CSOSN') || xtag(ic, 'CST'), st: num(xtag(ic, 'vICMSST')),
+        cclass: xtag(ib, 'cClassTrib'), pRed: xtag(xgrp(ib, 'gCBS'), 'pRedAliq') || undefined, mod,
+        ufE, ufD, orig: xtag(ic, 'orig').slice(0, 1), redBc: num(xtag(ic, 'pRedBC')), pEfet: 0, snCred: num(xtag(ic, 'vCredICMSSN')),
+        cod: xtag(pr, 'cProd'), ex: so(xtag(pr, 'EXTIPI'))
+      };
+      ctx.itensRows.push(r); n++;
+      if (sit === 'Autorizado') { if (tipo === 'S') ctx.contEmit[emit] = (ctx.contEmit[emit] || 0) + 1; ctx.contDest[dest] = (ctx.contDest[dest] || 0) + 1; }
+    }
+    if (n && chave) ctx.chavesItens.add(chave);
+    return n;
+  }
 
   async function analisar(files, opts = {}) {
     opts = Object.assign({ bonifComoCompra: true, ufPadrao: 'SC', aliqInterna: 0.17 }, opts);
@@ -141,12 +199,28 @@
     const itensRows = [], notasRows = [], chavesItens = new Set(), vistos = new Set();
     const contEmit = {}, contDest = {};
     const cnpjNome = []; // do nome do arquivo
+    const raw0 = { canceladas: new Set() }; // chaves canceladas por evento (XML)
     for (let fi = 0; fi < files.length; fi++) {
       const f = files[fi];
       const info = { nome: f.name, tamanho: f.size, tipo: 'desconhecido', linhas: 0, canceladas: 0, duplicadas: 0 };
       arquivos.push(info);
       const mm = f.name.match(/\d{14}/); if (mm) cnpjNome.push(mm[0]);
       let tipo = null;
+      if (/\.(xml|zip)$/i.test(f.name)) {
+        try {
+          const ctx = { itensRows, chavesItens, contEmit, contDest, vistos, canceladas: raw0.canceladas, dup: 0 };
+          const lista = /\.zip$/i.test(f.name) ? await X.abrirZip(f) : [{ nome: f.name, texto: () => f.text() }];
+          let nItens = 0, nXml = 0;
+          for (let j = 0; j < lista.length; j++) {
+            let txt = ''; try { txt = await lista[j].texto(); } catch (e) { ctx.falhas = (ctx.falhas || 0) + 1; continue; }
+            const q = lerXmlNfe(txt, fi, ctx); if (q) { nXml++; nItens += q; }
+            if (opts.onProgress && j % 200 === 0) opts.onProgress(fi, files.length, j / lista.length, f.name);
+          }
+          info.tipo = 'xml'; info.linhas = nItens; info.xmls = nXml; info.duplicadas = ctx.dup; if (lista.incompleto) info.aviso = 'zip incompleto (download interrompido?): ' + nXml + ' XMLs recuperados';
+          if (!nXml) info.erro = 'nenhum XML de NF-e/NFC-e encontrado';
+        } catch (e) { info.erro = e.message; info.tipo = 'xml'; }
+        continue;
+      }
       try {
         await X.lerPlanilha(f, {
           onHeader: h => {
@@ -205,6 +279,7 @@
       } catch (e) { info.erro = e.message; }
       info.tipo = tipo || 'desconhecido';
     }
+    if (raw0.canceladas.size) for (const r of itensRows) if (raw0.canceladas.has(r.chave)) r.sit = 'Cancelado';
     const raw = { arquivos, itensRows, notasRows, chavesItens, contEmit, contDest, cnpjNome };
     return agregar(raw, opts);
   }
@@ -278,8 +353,9 @@
         else if (!interna) {
           // outra UF: contribuinte (CNPJ) paga a interestadual; não contribuinte (CPF) = interestadual + DIFAL = alíquota interna do destino (EC 87/2015)
           const contrib = String(r.dest || '').length === 14;
-          const al = contrib ? aliqInterestadual(ufEmp, r.ufD, r.orig) : (aliqInternaUf(r.ufD) || aliqUf);
-          I.vendasTributadas += r.v; I.vendasInter += r.v; I.debitoAliq += r.v * al; I[contrib ? 'debitoInterContrib' : 'debitoInterNaoContrib'] += r.v * al;
+          const ae = aliqInterestadual(ufEmp, r.ufD, r.orig), ai = aliqInternaUf(r.ufD) || aliqUf;
+          const val = contrib ? r.v * ae : r.v * ae + Math.max(0, r.v * (1 - ae) / (1 - ai) * ai - r.v * ae); // DIFAL por dentro (base dupla)
+          I.vendasTributadas += r.v; I.vendasInter += r.v; I.debitoAliq += val; I[contrib ? 'debitoInterContrib' : 'debitoInterNaoContrib'] += val;
         } else {
           const pf = perfil[r.ncm];
           if (pf && pf.tipo === 'st') { I.vendasST += r.v; I.stInferido += r.v; }
@@ -298,8 +374,7 @@
           if (!pf || pf.tipo === 'trib') {
             const ai = pf ? pf.aliq : aliqUf;
             const ae = (!t.sn && r.pIcms > 0) ? r.pIcms / 100 : aliqInterestadual(r.ufE, ufEmp, r.orig);
-            const dif = Math.max(0, ai - ae) * r.v;
-            I.antecipacao += dif; I.comprasInter += r.v; if (ae <= 0.0401) I.antecipacaoImport += dif;
+            I.antecItens.push([Math.round(r.v * 100) / 100, ae, ai, (t.sn || r.sn === '1') ? 1 : 0]); I.comprasInter += r.v;
           }
         }
         if (r.cclass && r.ncm) {
@@ -311,6 +386,7 @@
         if (acc.fornecedores[r.dest]) acc.fornecedores[r.dest].valor -= 0; // mantido em separado
       }
     }
+    { const rg = opts.antecipacaoRegra || regraAntecipacao(ufEmp), c = calcAntecipacao(acc.icms.antecItens, rg); acc.icms.antecipacao = c.total; acc.icms.antecipacaoImport = c.imp; acc.icms.antecRegra = rg; }
     // ---- notas sem itens correspondentes
     for (const r of notasRows) {
       if (r.chave && chavesItens.has(r.chave)) continue;
@@ -418,5 +494,5 @@
     };
   }
 
-  G.RTImport = { analisar, agregar, montarComposicao, sugerir, classItem, ROT, PADRAO, PADRAO_COLS, linhasPadrao, aliqInterestadual, tribIcms };
+  G.RTImport = { analisar, agregar, montarComposicao, sugerir, classItem, ROT, PADRAO, PADRAO_COLS, linhasPadrao, aliqInterestadual, tribIcms, calcAntecipacao, regraAntecipacao };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

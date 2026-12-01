@@ -12,7 +12,7 @@
     const dv = new DataView(buf), u8 = new Uint8Array(buf);
     let eocd = -1;
     for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-    if (eocd < 0) throw new Error('Arquivo não é um XLSX válido (ZIP sem diretório central).');
+    if (eocd < 0) return lerZipLocal(buf); // zip incompleto (download interrompido): recupera pelas entradas locais
     const n = dv.getUint16(eocd + 10, true); let off = dv.getUint32(eocd + 16, true);
     const td = new TextDecoder('utf-8'); const ents = {};
     for (let k = 0; k < n; k++) {
@@ -25,6 +25,25 @@
       ents[nome] = { metodo, csize, usize, ini };
       off += 46 + nl + el + cl;
     }
+    return ents;
+  }
+  function lerZipLocal(buf) {
+    const dv = new DataView(buf), u8 = new Uint8Array(buf), td = new TextDecoder('utf-8'), ents = {};
+    let off = 0, n = 0;
+    while (off + 30 <= buf.byteLength && dv.getUint32(off, true) === 0x04034b50) {
+      const flags = dv.getUint16(off + 6, true), metodo = dv.getUint16(off + 8, true);
+      let csize = dv.getUint32(off + 18, true);
+      const nl = dv.getUint16(off + 26, true), el = dv.getUint16(off + 28, true);
+      const nome = td.decode(u8.subarray(off + 30, off + 30 + nl)), ini = off + 30 + nl + el;
+      if ((flags & 8) && !csize) { // tamanho só no descritor: procura a próxima assinatura
+        let j = ini; while (j + 4 <= buf.byteLength && !(u8[j] === 0x50 && u8[j + 1] === 0x4b && ((u8[j + 2] === 7 && u8[j + 3] === 8) || (u8[j + 2] === 3 && u8[j + 3] === 4)))) j++;
+        csize = j - ini; if (u8[j + 2] === 7) j += 16; off = j;
+      } else off = ini + csize + ((flags & 8) ? (dv.getUint32(ini + csize, true) === 0x08074b50 ? 16 : 12) : 0);
+      if (ini + csize > buf.byteLength) break; // última entrada cortada
+      ents[nome] = { metodo, csize, usize: 0, ini }; n++;
+    }
+    if (!n) throw new Error('Arquivo ZIP inválido ou corrompido.');
+    Object.defineProperty(ents, '_incompleto', { value: true });
     return ents;
   }
   function streamEntrada(buf, e) {
@@ -147,5 +166,19 @@
     return lerXlsx(file, cb);
   }
 
-  G.RTXlsx = { lerPlanilha, lerXlsx, lerCsv };
+  // arquivos .zip (ex.: lote de XMLs): devolve [{ nome, texto() }] das entradas, abrindo zips dentro de zips
+  async function abrirZip(file, filtro = /\.xml$/i) {
+    const out = [];
+    const abrir = async (buf, prefixo) => {
+      const ents = lerZip(buf); if (ents._incompleto) out.incompleto = true;
+      for (const [nome, e] of Object.entries(ents)) {
+        if (/\/$/.test(nome)) continue;
+        if (/\.zip$/i.test(nome)) { const b2 = await new Response(streamEntrada(buf, e)).arrayBuffer(); await abrir(b2, prefixo + nome + '/'); }
+        else if (filtro.test(nome)) out.push({ nome: prefixo + nome, texto: () => textoEntrada(buf, e) });
+      }
+    };
+    await abrir(await file.arrayBuffer(), '');
+    return out;
+  }
+  G.RTXlsx = { lerPlanilha, lerXlsx, lerCsv, abrirZip, dec };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
